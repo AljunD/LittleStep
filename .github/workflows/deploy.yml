@@ -59,7 +59,9 @@ jobs:
     name: Deploy to Wasmer Edge
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # Pinned to Ubuntu 24.04: since ubuntu-latest became Ubuntu 26.04 (November 2026), the `wasmer ssh` steps
+    # after the deploy have failed with exit status 255. The last deploy that worked ran on 24.04.
+    runs-on: ubuntu-24.04
     environment:
       name: production
       url: https://littlestep.wasmer.app

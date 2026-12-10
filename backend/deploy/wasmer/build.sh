@@ -49,7 +49,23 @@ if [ "${1:-}" = "--deploy" ]; then
             echo "Retrying ($attempt/3): $1"
             sleep 10
         done
+        ssh_debug
+        echo "::error::Post-deploy step failed 3 times over wasmer ssh: $1"
         return 1
+    }
+
+    # `wasmer ssh` runs ssh with -q, which hides why a connection failed. On GitHub Actions, connect once more
+    # with the same ssh command made verbose (-v) to show the reason. The SSH token in it is masked in the log.
+    ssh_debug() {
+        [ -n "${GITHUB_ACTIONS:-}" ] || return 0
+        local ssh_command token
+        ssh_command="$("$WASMER" ssh -a aljund/littlestep --print 2>/dev/null)" || return 0
+        token="${ssh_command##* }"
+        token="${token%@*}"
+        [ -n "$token" ] || return 0
+        echo "::add-mask::$token"
+        echo "--- Why ssh failed ($(ssh -V 2>&1)):"
+        ${ssh_command/ -q / -v } true < /dev/null 2>&1 | sed "s|$token|***|g" | tail -n 25 || true
     }
     remote "mkdir -p /data/storage/app/private /data/storage/framework/cache/data /data/storage/framework/sessions /data/storage/framework/views /data/storage/logs /data/storage/fonts"
     remote "php /app/artisan migrate --force"
