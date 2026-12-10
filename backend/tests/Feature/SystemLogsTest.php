@@ -150,6 +150,85 @@ class SystemLogsTest extends TestCase
             ->assertDontSee('failed or blocked sign-in attempt');
     }
 
+    public function test_this_was_me_clears_the_failed_sign_in_alert_and_is_logged(): void
+    {
+        $this->makeLog(['action' => 'login_failed', 'entity_type' => 'User', 'details' => 'Failed sign-in attempt on the web portal.']);
+        $newest = $this->makeLog(['action' => 'login_denied', 'entity_type' => 'User', 'details' => 'Unverified email attempted web login.']);
+        $this->actingAs($this->teacherUser);
+
+        $this->get(route('logs.index'))
+            ->assertOk()
+            ->assertSee('<span class="font-bold">2 failed or blocked sign-in attempts</span>', false)
+            ->assertSee('action="'.route('logs.confirm-sign-ins').'"', false)
+            ->assertSee('name="through" value="'.$newest->id.'"', false)
+            ->assertSeeInOrder(['This was me', 'Change Password']);
+
+        $this->post(route('logs.confirm-sign-ins'), ['through' => $newest->id])
+            ->assertRedirect(route('logs.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('logs', [
+            'user_id' => $this->teacherUser->id,
+            'action' => 'sign_in_confirmed',
+            'entity_type' => 'Log',
+            'entity_id' => $newest->id,
+            'details' => 'Teacher confirmed that 2 failed or blocked sign-in attempts were their own.',
+        ]);
+
+        // The alert is gone; the confirmation is listed and links to the newest attempt it covers.
+        $this->get(route('logs.index', ['category' => 'security']))
+            ->assertOk()
+            ->assertDontSee('on your account in the last')
+            ->assertDontSee('This was me')
+            ->assertSee('Confirmed it was me')
+            ->assertSee('Open Record');
+    }
+
+    public function test_a_confirmation_covers_only_the_attempts_the_alert_showed(): void
+    {
+        $shown = $this->makeLog(['action' => 'login_failed', 'entity_type' => 'User']);
+        // Made after the alert was shown, before "This was me" was clicked.
+        $later = $this->makeLog(['action' => 'login_failed', 'entity_type' => 'User']);
+        $this->actingAs($this->teacherUser);
+
+        $this->post(route('logs.confirm-sign-ins'), ['through' => $shown->id])->assertRedirect(route('logs.index'));
+
+        $this->assertDatabaseHas('logs', [
+            'action' => 'sign_in_confirmed',
+            'entity_id' => $shown->id,
+            'details' => 'Teacher confirmed that 1 failed or blocked sign-in attempt was their own.',
+        ]);
+        $this->get(route('logs.index'))
+            ->assertOk()
+            ->assertSee('<span class="font-bold">1 failed or blocked sign-in attempt</span>', false)
+            ->assertSee('name="through" value="'.$later->id.'"', false);
+    }
+
+    public function test_only_your_own_unconfirmed_attempts_can_be_confirmed(): void
+    {
+        $attempt = $this->makeLog(['action' => 'login_failed', 'entity_type' => 'User']);
+        $notAnAttempt = $this->makeLog(['action' => 'viewed']);
+        $tooOld = $this->makeLog(['action' => 'login_failed', 'entity_type' => 'User', 'created_at' => now()->subDays(10)]);
+        [$otherUser] = $this->makeTeacher('other@example.com');
+        $theirs = $this->makeLog(['user_id' => $otherUser->id, 'action' => 'login_failed', 'entity_type' => 'User']);
+        $this->actingAs($this->teacherUser);
+
+        foreach ([$theirs->id, $notAnAttempt->id, $tooOld->id, 'abc', null] as $through) {
+            $this->post(route('logs.confirm-sign-ins'), ['through' => $through])
+                ->assertRedirect(route('logs.index'))
+                ->assertSessionHas('status', 'There are no new sign-in attempts to confirm.');
+        }
+        $this->assertDatabaseMissing('logs', ['action' => 'sign_in_confirmed']);
+
+        $this->post(route('logs.confirm-sign-ins'), ['through' => $attempt->id])->assertSessionHas('success');
+        // Sending the same confirmation again (a second tab, a double click) adds nothing.
+        $this->post(route('logs.confirm-sign-ins'), ['through' => $attempt->id])
+            ->assertSessionHas('status', 'There are no new sign-in attempts to confirm.');
+
+        $this->assertSame(1, Log::where('action', 'sign_in_confirmed')->count());
+        $this->assertDatabaseMissing('logs', ['user_id' => $otherUser->id, 'action' => 'sign_in_confirmed']);
+    }
+
     public function test_guardian_app_sign_ins_are_logged(): void
     {
         $guardianUser = User::factory()->create(['role' => 'guardian', 'email' => 'parent@example.com']);
@@ -303,11 +382,13 @@ class SystemLogsTest extends TestCase
 
         $this->get(route('logs.index'))->assertRedirect(route('login'));
         $this->get(route('logs.export'))->assertRedirect(route('login'));
+        $this->post(route('logs.confirm-sign-ins'))->assertRedirect(route('login'));
 
         /** @var User $guardian */
         $guardian = User::factory()->create(['role' => 'guardian']);
         $this->actingAs($guardian)->get(route('logs.index'))->assertForbidden();
         $this->actingAs($guardian)->get(route('logs.show', $entry->id))->assertForbidden();
         $this->actingAs($guardian)->get(route('logs.export'))->assertForbidden();
+        $this->actingAs($guardian)->post(route('logs.confirm-sign-ins'))->assertForbidden();
     }
 }

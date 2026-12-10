@@ -928,12 +928,15 @@ class ProgressController extends Controller
         }
 
         $explanations = [];
+        $ageSubtractions = [];
         foreach ([1, 2, 3] as $round) {
             if (! empty($assessmentDates[$round])) {
                 $explanations[$round] = $expert->explainRound($progressRecord, $round);
+                $ageSubtractions[$round] = $expert->ageSubtraction($progressRecord->child->date_of_birth, $assessmentDates[$round]);
             }
         }
         $skillsToPractice = $expert->skillsToPractice($progressRecord);
+        $conversionTables = $expert->conversionTables($computedByRound);
 
         $computed = $computedByRound[1];
         $roundProgress = $this->currentRoundProgress($progressRecord->child_id, $progressRecord);
@@ -952,7 +955,9 @@ class ProgressController extends Controller
             'ageByRound',
             'assessmentDates',
             'explanations',
-            'skillsToPractice'
+            'ageSubtractions',
+            'skillsToPractice',
+            'conversionTables'
         ));
     }
 }

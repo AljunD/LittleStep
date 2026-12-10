@@ -132,7 +132,7 @@
             <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-lg text-emerald-600" aria-hidden="true"><i class="fas fa-chart-line"></i></span>
             <div>
                 <p class="text-sm font-semibold text-gray-500">Latest Standard Score</p>
-                <p class="text-xl font-extrabold text-gray-900">{{ $latest['standard_score'] ?? '—' }}</p>
+                <p class="text-xl font-extrabold text-gray-900">{{ $latest['standard_score_label'] ?? '—' }}</p>
                 <p class="text-xs text-gray-400">{{ $latest ? $latest['label'] : 'Not scored yet' }}</p>
             </div>
         </div>
@@ -179,7 +179,7 @@
                                     <div class="mt-3 flex items-end justify-between gap-2">
                                         <div>
                                             <p class="text-[11px] text-gray-400">Standard score</p>
-                                            <p class="text-xl font-extrabold text-gray-900">{{ $evaluation['standard_score'] ?? '—' }}</p>
+                                            <p class="text-xl font-extrabold text-gray-900">{{ $evaluation['standard_score_label'] ?? '—' }}</p>
                                         </div>
                                         <span class="text-xs text-gray-500">{{ $evaluation['scored_domains'] }}/7 domains</span>
                                     </div>

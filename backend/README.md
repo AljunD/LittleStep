@@ -30,6 +30,7 @@ Next, edit `.env` for your environment:
 
 - **Database:** `.env.example` defaults to SQLite (`database/database.sqlite`). For Laragon MySQL, set `DB_CONNECTION=mysql` and fill in the `DB_*` values.
 - **Mail:** `MAIL_MAILER=log` writes emails, including verification links, to `storage/logs/laravel.log`. Configure SMTP to send real mail.
+- **Teacher registration code:** `TEACHER_REGISTRATION_CODE` is the code the sign-up page (`/auth/register`) asks for, as on the live site. See or change it here in `.env`; the next page load uses the new value (run `php artisan config:clear` first if you cached the config). Leave it empty to sign up without a code, which works only outside production. Tests ignore your value: `phpunit.xml` empties it.
 - **`SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=database`:** these need the database to be reachable.
 
 Seed the ECCD checklist and the development data:
@@ -95,6 +96,16 @@ The live teacher portal runs at **https://littlestep.wasmer.app** on Wasmer Edge
 
 Secrets (`APP_KEY`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `TEACHER_REGISTRATION_CODE`) are set with `wasmer app secrets create --app aljund/littlestep NAME VALUE`, never in files. Without `TEACHER_REGISTRATION_CODE`, the live site doesn't accept new teacher accounts.
 
+To see or change a secret, such as the live registration code, open the app on wasmer.io → **Settings → Environment Vars** (called Secrets in some versions). The eye button shows a value, and **Edit** → **Save and Redeploy** changes it. Or use the CLI:
+
+```bash
+wasmer app secrets reveal --app aljund/littlestep TEACHER_REGISTRATION_CODE            # show it
+wasmer app secrets update --app aljund/littlestep TEACHER_REGISTRATION_CODE NEW-CODE   # change it
+wasmer app secrets delete --app aljund/littlestep TEACHER_REGISTRATION_CODE            # remove it: closes teacher sign-up
+```
+
+The live site uses a changed secret only after the next deploy. After a CLI change, run Actions → Test and deploy → Run workflow.
+
 - **Automatic deploys:** `.github/workflows/deploy.yml` runs the tests on PHP 8.3 for every pull request and push. After a push or merge to `main`, it deploys only if the tests pass. It needs the repository secret `WASMER_TOKEN` (from wasmer.io → Settings → Access tokens). You can also start it by hand under Actions → Test and deploy → Run workflow.
 - **Manual deploys:** run `bash deploy/wasmer/build.sh --deploy`, which needs `wasmer login`.
 - **What a deploy does:** it packages only committed files, so `.env` never leaves your computer. It also builds the guardian **web app** from `mobile/` (`expo export --platform web`, API URL = `APP_URL` from `app.yaml`) into `public/app`, so iPhone users can open **https://littlestep.wasmer.app/app** in Safari and add it to their home screen. PHP serves those files directly, on the same origin as the API. Then it runs `migrate --force`, `db:seed --force` and `view:cache` on the live app over `wasmer ssh`. Wasmer's own post-deployment jobs aren't used, because they ran against a separate, temporary database.
@@ -134,6 +145,12 @@ resources/pdf/childs-record-2/  Official Child's Record 2 pages used as the PDF 
 
 **ECCD scoring.** `EccdExpertSystem` takes the checklist results for a round across 7 domains (gross motor, fine motor, self-help, receptive language, expressive language, cognitive, social-emotional). From the child's age at the test date it computes raw, scaled, and standard scores and an interpretation, then stores them in `domain_scores`.
 
+The standard-score table (manual p. 22) lists sums of scaled scores from 29 to 98 only. A sum outside it gets no number, because the manual gives none, but its interpretation is certain:
+- **Below 29:** recorded as "below 37", "Suggest significant delay in overall development" (`monitor_3m`).
+- **Above 98:** recorded as "above 138", "Suggest highly advanced development" (`highly_advanced`).
+
+`standard_score` stays `null` for such a sum. `standard_score_label` (`"97"`, `"below 37"` or `"above 138"`) is what every page, the PDF and the guardian API show. The interpretation code is saved, so those children count in Class Insights and the Monitoring Schedule. The migration `2026_12_10_000000_rescore_sums_outside_the_standard_score_table` re-scored rounds saved before this rule.
+
 **Interactive expert system.** The same engine also explains and previews its results for both teachers and guardians. The scoring rules, age bands and interpretation codes are unchanged.
 
 - **The explanation:** `explain()` / `explainRound()` give a step-by-step account of a round:
@@ -142,11 +159,25 @@ resources/pdf/childs-record-2/  Official Child's Record 2 pages used as the PDF 
   - the sum of scaled scores and the standard score
   - warnings, e.g. unanswered items, or an age outside 3y1m–5y11m (which leaves the scaled scores blank)
 - **Where it shows:**
-  - **Teachers:** the progress record page has a **How Was This Computed?** section for every round with a date.
+  - **Teachers:** the progress record page's **How Was This Computed?** section has, in order:
+    - **The ECCD Scoring Procedure:** the manual's six scoring steps, in its words. They cover the 30-day months and its age example, ✓ / — marking and raw scores (with the number of items per domain), the scaled score's mean of 10 and SD of 3, the theoretical sum of 7–133, the standard score's mean of 100 and SD of 15, and plotting.
+    - **Each Evaluation, Step by Step:** one panel per round with a date. Each has the engine's steps and warnings, the age subtraction as a Year / Month / Day table with every borrow written out (from `ageSubtraction()`), each domain's raw score with the table row it was found in, and the sum written out → standard score → interpretation → where it is charted.
+    - the **Score Conversion Tables** (below), then **Focus Items for the Next Evaluation**.
   - **Guardians:** `GET /guardian/children/{id}/insights`, shown on the mobile **Why This Result?** screen.
 - **Skills to practise:** `skillsToPractice()` lists the official checklist items marked — in the latest round of each domain.
   - **Teachers:** shown as **Focus Items for the Next Evaluation**.
   - **Guardians:** shown as "Things to try at home".
+- **Conversion tables:** inside **How Was This Computed?**, the progress record page shows **Score Conversion Tables**. These are the manual's tables, each with the manual's instructions for reading it:
+  - the Scaled Score Equivalent of Raw Scores Table for each age band
+  - Table 6 (interpretation of scaled scores)
+  - the Standard Score Equivalent of Sums of Scaled Scores Table
+  - the Interpretation of Standard Score table
+
+  Each evaluation's scores are highlighted with a 1st/2nd/3rd tag, and the tables for the age bands the child was tested in open by default. The table names in the instruction above the summary link to them.
+  - The data comes from `conversionTables()`, which uses `scaledScoreTable()` and `standardScoreTable()`. These are the same tables the engine scores with, so the page cannot disagree with the scores.
+  - A sum of scaled scores outside 29–98 has no row in the table. A note gives its "below 37" or "above 138" result and interpretation. The interpretation table's first and last sum ranges are open-ended ("51 and below", "93 and above").
+  - The tables are not in the PDF, which stays the official form.
+- **Standard Scores chart:** on the record page, as on the official form and in the PDF, each x goes in the column for the child's age in years at that test (3 years & 1 month, 4 years, 5 years), not one column per evaluation. Two evaluations at the same age sit side by side in that column, with their dates under it.
 - **Live preview:** while a teacher marks ✓/— on the evaluation form, `POST /progress/preview` re-scores the page without saving anything.
   - The page shows the domain's answered items, raw score, scaled score and interpretation, the standard score once all 7 domains are scored, and the warnings.
   - The preview goes through `computeFromAnswers()`, the same code that scores saved results, so it always matches what saving produces.
@@ -208,7 +239,7 @@ Recent account activity is on the System Logs page (`/logs`), not the dashboard.
 
 - `/` (`home`) redirects to the dashboard when signed in, otherwise to the sign-in page.
 - The sign-in, registration, forgot-password and reset-password pages use the `guest` middleware, so a signed-in teacher is sent to the dashboard. Signing in redirects to the intended page or `dashboard`.
-- **Registration code.** To create an account, a teacher enters the code from `TEACHER_REGISTRATION_CODE` at the top of the registration form. Spaces around it and letter case are ignored. Without a code, registration is open on a local install and closed in production: the page says so and the POST returns 403 (`App\Support\TeacherRegistration`). Changing the code doesn't affect existing accounts, so change it whenever it may have spread too far.
+- **Registration code.** To create an account, a teacher enters the code from `TEACHER_REGISTRATION_CODE` at the top of the registration form. On the live site it's a Wasmer secret (see *Wasmer Edge* above for seeing or changing it); on a local install it's the line in `.env`. Spaces around it and letter case are ignored. Without a code, registration is open on a local install and closed in production: the page says so and the POST returns 403 (`App\Support\TeacherRegistration`). Changing the code doesn't affect existing accounts, so change it whenever it may have spread too far.
 - **Sign-in errors.** A failed sign-in shows an alert card above the form, matching the mobile app. AuthController flashes `login_alert`, and `auth/login.blade.php` turns it into a title, an icon and a next step. A wrong email or password shows a red card and outlines both fields. A guardian account trying the web portal also gets a red card. An unverified email gets an amber card. Too many attempts (`throttle:5,1`) also gets an amber card: the `ThrottleRequestsException` handler in `bootstrap/app.php` redirects back to the login page instead of showing a bare 429 page. The password field has a show/hide (eye) button (`data-password-toggle`, script in `components/auth.blade.php`). The password is hidden again before the form submits.
 - Progress pages opened without their id (`progress.show`, `progress.edit`, `progress.select-domain`, `progress.create`, `progress.add-observation`) redirect to Progress Records with an error message. `progress.show/{id}` takes a progress record id only (unknown ids are a 404). The PDF report is `progress.download-pdf`.
 
@@ -252,10 +283,11 @@ To add a tab, add its route under the `settings` prefix (same `auth`, `verified`
 
 **ECCD Checklist tab.** The sidebar's Checklist link (between Progress and Archives) opens `checklist.index` (`ChecklistController`). It lists the official `eccd_checklist_items` in Child's Record 2 order (`EccdChecklistItem::inOfficialOrder()`: domains as in `EccdExpertSystem::DOMAIN_LABELS`, then item number). You can search the activity and materials text and filter by domain (`ChecklistIndexRequest`).
 
+- **Official wording:** `ECCDChecklistSeeder` holds the item names and Material/Procedure text exactly as printed on the official Child's Record 2, credit rules included. Each line of the form's Material/Procedure column is its own line, and the assessment pages show the lines with `nl2br`. `ChecklistSeederTest` checks the 109 items, their order and the full wording. To put the official text back on an existing database, run `php artisan db:seed --class=ECCDChecklistSeeder`. It updates the same rows (matched by domain and item number), so scores and results are untouched.
 - **Editing wording only:** each row's ⋮ menu has **Edit Wording** (`checklist.edit` / `PUT checklist.update`). `UpdateChecklistItemRequest` accepts only `activity` (required, up to 255 characters) and `materials_and_procedure` (optional, up to 5000). Domain and item number are shown read-only and ignored if posted.
 - **Why there's no create or delete:** scoring counts every item per domain against the official tables, and the PDF places items by number, so adding or removing items would break scores and the report.
 - **Saving:** a real change is logged as `updated` on `ChecklistItem` with the domain, item number and changed fields. An unchanged form shows "No changes to save." Archived (soft-deleted) items return 404.
-- **Who sees edits:** the checklist is shared, so an edit applies to every teacher right away: evaluation forms, progress records, the expert-system explanation and the guardian app. The Child's Record 2 PDF keeps the official printed wording.
+- **Who sees edits:** the checklist is shared, so an edit applies to every teacher right away: evaluation forms, progress records, the expert-system explanation and the guardian app. The Child's Record 2 PDF keeps the official printed wording. Seeding again replaces edits with the official text, and the Wasmer deploy seeds after every deploy, so an edit on the live site lasts only until the next deploy.
 
 **Search and filters.** Searching runs on the server through `App\Support\Search::apply($query, $term, $columns)`. Every word of the term has to match one of the columns, so "casey guardian" finds Casey Guardian. `relation.column` searches a related model, and `%`/`_` are matched literally. Queries stay scoped through `Teacher::ownedChildren()` / `ownedGuardians()`. Input is validated by `App\Http\Requests\IndexSearchRequest` (`search`, max 100 characters), with `ChildIndexRequest` adding `sex` and `LogIndexRequest` adding the log filters.
 
@@ -359,7 +391,9 @@ Both pages get this from `ProgressController::currentRoundProgress()`, so they a
 - **System Logs page** (`/logs`, `LogsController` + `App\Services\ActivityLogService`):
   - **Your own entries only:** a teacher sees only entries where they are the user. Another user's entry id returns 404.
   - **Summary:** 30-day counts (sign-ins, failed sign-ins, changes, views and downloads) and the previous sign-in with its device and IP.
-  - **Security alert:** a red banner links to Change Password when there were failed or blocked sign-ins in the last 7 days.
+  - **Security alert:** a red banner appears when there were failed or blocked sign-ins in the last 7 days. It has two buttons:
+    - **Change Password**, for when the attempts weren't the teacher's.
+    - **This was me** (`POST /logs/confirm-sign-ins`), for when they were. It logs a `sign_in_confirmed` entry ("Confirmed it was me") and clears the banner. The entry's record id is the newest attempt the banner showed, so it covers only that attempt and the ones before it. An attempt made after the banner loaded, or any new failed attempt later, brings the banner back. The 30-day "Failed sign-ins" count doesn't change.
   - **Filtering:** category tabs, search in details, filters for action, record type and date range, plus Today / 7 days / 30 days shortcuts. Validated by `LogIndexRequest`.
   - **Table:** each row shows when, the action badge, the record, details and device/IP. The record links to its page only while you still own it and it isn't archived.
 - **Entry page** (`/logs/{id}`): the full details, IP address and raw browser string, plus a Change Password prompt on failed sign-ins.
@@ -390,9 +424,9 @@ All endpoints are under `/api/v1`. Everything except login requires `Authorizati
 | GET    | `/guardian/contacts`                      | Each of the guardian's children with the teacher handling them (name and contact number only; `null` until a teacher starts a progress record) |
 | GET    | `/guardian/children`                      | Guardian's children                      |
 | GET    | `/guardian/children/{id}`                 | Child details: name, sex, birthday, address, handedness, schooling, parents' name/age/occupation/education, siblings and birth order, and `photo_url` (explicit fields only, no storage paths) |
-| GET    | `/guardian/children/{id}/dashboard`       | Progress summary, raw/scaled scores for all 7 domains per round, and `recent_activity` (domains ordered by when the teacher last updated them, newest first) |
+| GET    | `/guardian/children/{id}/dashboard`       | Progress summary, raw/scaled scores for all 7 domains per round, each round's `standard_score`, `standard_score_label` and overall `interpretation`, and `recent_activity` (domains ordered by when the teacher last updated them, newest first) |
 | GET    | `/guardian/children/{id}/domains/{domain}`| One domain's checklist: each item's ✓/— result and teacher comment per round, plus raw/scaled score, scaled-score `interpretation` and assessed-item count per round, and `skills_to_practice` (items marked — in the latest round, or `null`). `{domain}` is one of the 7 domain keys (`gross_motor`, `fine_motor`, `self_help`, `receptive_language`, `expressive_language`, `cognitive`, `social_emotional`); anything else returns 404 |
 | GET    | `/guardian/children/{id}/photo`           | Child photo (authenticated image)        |
-| GET    | `/guardian/children/{id}/insights`        | "Why this result?": for every round with an assessment date, the expert system's explanation (age and band, per-domain answered/raw/scaled/interpretation, sum, standard score, steps, warnings), plus `skills_to_practice` per domain. Empty `rounds` until a progress record exists |
+| GET    | `/guardian/children/{id}/insights`        | "Why this result?": for every round with an assessment date, the expert system's explanation (age and band, per-domain answered/raw/scaled/interpretation, sum, `standard_score` and `standard_score_label`, steps, warnings), plus `skills_to_practice` per domain. Empty `rounds` until a progress record exists |
 
 Every endpoint returns explicitly listed fields. Never return Eloquent models or their relations directly: that would also send internal columns, such as the teacher's home address, user ids and photo storage paths (`GuardianProfileApiTest` checks there is no such endpoint).

@@ -300,8 +300,8 @@ class ChildsRecord2Report
             }
 
             $items[] = $this->centered($scaledColumns[$round][0], $scaledColumns[$round][1], 329.2, 349.8, $result['sum_scaled_score'], 9, true);
-            $items[] = $this->centered($scaledColumns[$round][0], $scaledColumns[$round][1], 349.8, 371.2, $result['standard_score'], 9, true);
-            if ($result['standard_score'] !== null) {
+            $items[] = $this->centered($scaledColumns[$round][0], $scaledColumns[$round][1], 349.8, 371.2, $result['standard_score_label'], 9, true);
+            if ($result['standard_score_label'] !== null) {
                 $items[] = $this->centered($rawColumns[$round][0] + 3, $scaledColumns[$round][1] - 3, 371.2, 422.0, $result['interpretation']['overall'], 8, false, 3);
             }
         }

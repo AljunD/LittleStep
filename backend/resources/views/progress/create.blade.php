@@ -325,8 +325,8 @@
                     setText('preview-raw', domain.raw_score);
                     setText('preview-scaled', domain.scaled_score);
                     setText('preview-interpretation', domain.interpretation ?? 'Answer every item to score this domain');
-                    setText('preview-standard', explanation.standard_score);
-                    setText('preview-overall', explanation.standard_score !== null
+                    setText('preview-standard', explanation.standard_score_label);
+                    setText('preview-overall', explanation.standard_score_label !== null
                         ? `Overall (Evaluation ${data.round}): ${explanation.overall}`
                         : `${explanation.scored_domains} of 7 domains scored in Evaluation ${data.round}. The standard score appears once all 7 are scored.`);
                     renderList('preview-warnings', explanation.warnings);

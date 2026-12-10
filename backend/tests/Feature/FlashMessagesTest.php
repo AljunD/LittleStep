@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Child;
 use App\Models\EccdChecklistItem;
 use App\Models\Guardian;
+use App\Models\Log;
 use App\Models\ProgressRecord;
 use App\Models\Teacher;
 use App\Models\User;
@@ -280,6 +281,29 @@ class FlashMessagesTest extends TestCase
             ->put(route('settings.display.update'), ['theme' => 'dark']);
 
         $this->assertFlashShownOnce($response, 'success', 'Display preference saved.');
+    }
+
+    public function test_confirming_failed_sign_ins_shows_the_banner_once_on_system_logs(): void
+    {
+        $attempt = Log::create([
+            'user_id' => $this->teacherUser->id,
+            'action' => 'login_failed',
+            'entity_type' => 'User',
+            'entity_id' => $this->teacherUser->id,
+            'details' => 'Failed sign-in attempt on the web portal.',
+        ]);
+        $this->actingAs($this->teacherUser);
+
+        $this->assertFlashShownOnce(
+            $this->followingRedirects()->post(route('logs.confirm-sign-ins'), ['through' => $attempt->id]),
+            'success',
+            'Thanks for confirming that the sign-in attempt was yours. You will be alerted again if there is a new failed attempt.'
+        );
+        $this->assertFlashShownOnce(
+            $this->followingRedirects()->post(route('logs.confirm-sign-ins'), ['through' => $attempt->id]),
+            'success',
+            'There are no new sign-in attempts to confirm.'
+        );
     }
 
     public function test_progress_shortcuts_without_a_selection_explain_the_error(): void

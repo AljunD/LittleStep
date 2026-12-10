@@ -24,6 +24,8 @@ class ActivityLogService
 
     public const FAILED_SIGN_IN_ALERT_DAYS = 7;
 
+    public const FAILED_SIGN_IN_ACTIONS = ['login_failed', 'login_denied'];
+
     /** Characters that make spreadsheet apps treat a CSV cell as a formula. */
     private const CSV_FORMULA_PREFIXES = ['=', '+', '-', '@', "\t", "\r"];
 
@@ -55,20 +57,53 @@ class ActivityLogService
             ->groupBy('action')
             ->pluck('total', 'action');
         $countIn = fn (string $category) => $countsByAction->only(AuditLog::actionsIn($category))->sum();
+        $unconfirmedFailedSignIns = $this->unconfirmedFailedSignIns($user);
 
         return [
             'sign_ins' => (int) ($countsByAction['login'] ?? 0),
-            'failed_sign_ins' => (int) ($countsByAction['login_failed'] ?? 0) + (int) ($countsByAction['login_denied'] ?? 0),
+            'failed_sign_ins' => (int) $countsByAction->only(self::FAILED_SIGN_IN_ACTIONS)->sum(),
             'changes' => (int) $countIn('changes'),
             'access' => (int) $countIn('access'),
-            'recent_failed_sign_ins' => $this->ownLogs($user)
-                ->whereIn('action', ['login_failed', 'login_denied'])
-                ->where('created_at', '>=', now()->subDays(self::FAILED_SIGN_IN_ALERT_DAYS))
-                ->count(),
+            // The security alert: attempts the owner has not confirmed with "This was me".
+            'recent_failed_sign_ins' => (clone $unconfirmedFailedSignIns)->count(),
+            'latest_failed_sign_in_id' => (int) (clone $unconfirmedFailedSignIns)->max('id'),
             // The newest sign-in is the current one, so "previous" is the one before it.
             'previous_sign_in' => $this->ownLogs($user)->where('action', 'login')
                 ->orderByDesc('created_at')->orderByDesc('id')->skip(1)->first(),
         ];
+    }
+
+    /**
+     * Failed or blocked sign-ins of the last FAILED_SIGN_IN_ALERT_DAYS days that the owner has not confirmed with
+     * "This was me". A confirmation covers every attempt up to the one it names, so later attempts raise the alert again.
+     */
+    public function unconfirmedFailedSignIns(User $user): Builder
+    {
+        $confirmedThrough = (int) $this->ownLogs($user)->where('action', 'sign_in_confirmed')->max('entity_id');
+
+        return $this->ownLogs($user)
+            ->whereIn('action', self::FAILED_SIGN_IN_ACTIONS)
+            ->where('created_at', '>=', now()->subDays(self::FAILED_SIGN_IN_ALERT_DAYS))
+            ->where('id', '>', $confirmedThrough);
+    }
+
+    /**
+     * "This was me": the owner recognizes the unconfirmed failed sign-ins up to and including $throughId, the newest
+     * attempt the alert showed. Attempts made after the alert was shown stay unconfirmed. Returns how many were confirmed.
+     */
+    public function confirmFailedSignIns(User $user, int $throughId): int
+    {
+        $unconfirmed = $this->unconfirmedFailedSignIns($user);
+
+        if (! (clone $unconfirmed)->whereKey($throughId)->exists()) {
+            return 0;
+        }
+
+        $count = $unconfirmed->where('id', '<=', $throughId)->count();
+        recordLog('sign_in_confirmed', 'Log', $throughId, "Teacher confirmed that {$count} failed or blocked sign-in "
+            .($count === 1 ? 'attempt was' : 'attempts were').' their own.');
+
+        return $count;
     }
 
     /** Distinct values of a column in the user's own logs, for filter dropdowns. */
@@ -103,6 +138,9 @@ class ActivityLogService
             'ChecklistItem' => fn (array $ids) => EccdChecklistItem::whereKey($ids)->pluck('id')
                 ->mapWithKeys(fn ($id) => [$id => route('checklist.edit', $id)]),
             'Teacher' => fn (array $ids) => collect(in_array($teacher->id, $ids, true) ? [$teacher->id => route('settings.profile')] : []),
+            // A "Confirmed it was me" entry names the newest sign-in attempt it covers.
+            'Log' => fn (array $ids) => $this->ownLogs($user)->whereKey($ids)->pluck('id')
+                ->mapWithKeys(fn ($id) => [$id => route('logs.show', $id)]),
         ];
 
         $links = [];

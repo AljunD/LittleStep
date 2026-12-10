@@ -31,8 +31,79 @@ Scoring follows the official ECCD Technical Manual. It is deterministic and rule
 ## Repository structure
 
 ```
-backend/   Laravel 13 (PHP 8.3) — teacher web portal, guardian JSON API, ECCD expert system
-mobile/    Expo / React Native (TypeScript) — guardian app for Android, iOS and web
+LittleStep/
+├── README.md
+├── .github/workflows/deploy.yml   Runs the backend tests, then deploys the portal to Wasmer Edge
+├── .githooks/                     Git hooks that keep .env settings in sync
+│
+├── backend/                       Laravel 13 (PHP 8.3): teacher web portal, guardian JSON API, ECCD expert system
+│   ├── app/
+│   │   ├── Http/
+│   │   │   ├── Controllers/
+│   │   │   │   ├── AuthController.php        Teacher register, login, password reset, email verification
+│   │   │   │   ├── DashboardController.php
+│   │   │   │   ├── GuardianController.php    Guardians, link and unlink child
+│   │   │   │   ├── ChildrenController.php
+│   │   │   │   ├── ProgressController.php    Evaluations, observations, PDF report, live score preview
+│   │   │   │   ├── ChecklistController.php   Edit checklist wording
+│   │   │   │   ├── ArchiveController.php     Restore archived guardians and children
+│   │   │   │   ├── LogsController.php        System Logs and CSV export
+│   │   │   │   ├── SettingsController.php    Profile, password, display, help
+│   │   │   │   └── Api/V1/
+│   │   │   │       ├── AuthController.php      Guardian login, logout, change password
+│   │   │   │       └── GuardianController.php  Children, dashboard, domains, insights, photo
+│   │   │   ├── Middleware/           ApiAuthenticate, Teacher, Guardian, SecurityHeaders (CSP)
+│   │   │   └── Requests/             Validation for search, filter and settings forms
+│   │   ├── Models/                   User, Teacher, Guardian, Child, ProgressRecord, Domain, DomainResult,
+│   │   │                             DomainObservation, DomainScore, EccdChecklistItem, Log
+│   │   ├── Services/
+│   │   │   ├── EccdExpertSystem.php        Scoring engine
+│   │   │   ├── ChildsRecord2Report.php     20-page official Child's Record 2 PDF
+│   │   │   ├── DashboardInsightsService.php
+│   │   │   ├── ActivityLogService.php
+│   │   │   ├── ChildProfileSummary.php
+│   │   │   └── TeacherPasswordService.php
+│   │   ├── Support/                  FormRules, SafeMail, TemporaryPassword, AuditLog, TeacherRegistration,
+│   │   │                             GuardianAppLink, Search, DisplayTheme
+│   │   ├── Notifications/            Verify-email and password-changed emails
+│   │   └── helpers.php               recordLog() audit helper
+│   ├── bootstrap/app.php             Routing, middleware aliases, trusted proxies
+│   ├── config/                       Laravel config and littlestep.php
+│   ├── database/
+│   │   ├── migrations/               All tables, log request context, must_change_password
+│   │   ├── seeders/                  ECCDChecklistSeeder (109 items), DatabaseSeeder (dev data)
+│   │   └── factories/
+│   ├── resources/
+│   │   ├── views/                    Blade pages: auth, dashboard, guardians, children, progress (+ pdf/report),
+│   │   │                             checklist, archives, logs, settings, emails, privacy, components/
+│   │   ├── pdf/childs-record-2/      Official form page images (page-01.jpg to page-20.jpg)
+│   │   ├── css/                      app.css, theme-dark.css (Tailwind CSS v4)
+│   │   └── js/app.js
+│   ├── routes/
+│   │   ├── web.php                   Teacher portal routes
+│   │   └── api.php                   /api/v1/guardian/* routes
+│   ├── tests/Feature/                PHPUnit feature tests
+│   ├── deploy/                       Ubuntu scripts (setup-server, deploy, backup) and wasmer/
+│   ├── composer.json, package.json, vite.config.js, phpunit.xml, .env.example
+│   └── README.md
+│
+└── mobile/                        Expo SDK 58 / React Native (TypeScript): guardian app for Android, iOS and web
+    ├── App.tsx                       Stack navigator, deep links, session restore
+    ├── screens/
+    │   ├── SplashScreen, WelcomeScreen, LoginScreen
+    │   ├── SelectStudentScreen, DashboardScreen
+    │   ├── ECCDChecklistScreen, DomainScreen, InsightsScreen
+    │   ├── ChildDetailsScreen, GuardianDetailsScreen, DisplayScreen
+    │   └── profile/                  Profile, PersonalInformation, ChangePassword, Notification, Language, ContactUs
+    ├── services/
+    │   ├── guardianApi.ts            The only API layer (token, timeout, response validation)
+    │   └── device-preferences.ts, format.ts, privacy-policy.ts
+    ├── hooks/                        use-app-theme, use-api-resource
+    ├── constants/                    eccd-domains.ts, theme.ts
+    ├── components/                   screen-state, password-reminder, read-only-field
+    ├── app.json, eas.json, package.json, tsconfig.json, .env.example
+    ├── PLAY_STORE.md                 Publishing steps and Data safety draft
+    └── README.md
 ```
 
 | Layer | Technology |
