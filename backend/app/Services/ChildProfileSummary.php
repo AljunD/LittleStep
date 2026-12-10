@@ -63,6 +63,7 @@ class ChildProfileSummary
                 'age' => $computed['age']['label'] ?? null,
                 'scored_domains' => count(array_filter($scaled, fn ($score) => $score !== null)),
                 'standard_score' => $computed['standard_score'] ?? null,
+                'standard_score_label' => $computed['standard_score_label'] ?? null,
                 'interpretation_code' => $computed['interpretation']['code'] ?? null,
                 'overall' => $computed['interpretation']['overall'] ?? null,
                 'domains' => collect(EccdExpertSystem::DOMAIN_LABELS)->map(fn (string $domainLabel, string $key) => [

@@ -46,4 +46,19 @@ class LogsController extends Controller
     {
         return $this->activityLogs->exportCsv($request->user(), $request->validated());
     }
+
+    /** "This was me" on the failed sign-in alert: the owner recognizes the attempts it showed, which clears the alert. */
+    public function confirmSignIns(Request $request)
+    {
+        $confirmed = $this->activityLogs->confirmFailedSignIns($request->user(), $request->integer('through'));
+
+        if ($confirmed === 0) {
+            return redirect()->route('logs.index')->with('status', 'There are no new sign-in attempts to confirm.');
+        }
+
+        return redirect()->route('logs.index')->with('success', ($confirmed === 1
+            ? 'Thanks for confirming that the sign-in attempt was yours.'
+            : "Thanks for confirming that the {$confirmed} sign-in attempts were yours.")
+            .' You will be alerted again if there is a new failed attempt.');
+    }
 }

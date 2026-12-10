@@ -17,7 +17,7 @@ import { useAppTheme } from "../hooks/use-app-theme";
 import { useApiResource } from "../hooks/use-api-resource";
 import { EmptyState, ErrorState, LoadingState } from "../components/screen-state";
 import { formatDate } from "../services/format";
-import { getGuardianChildInsights, GuardianApiError } from "../services/guardianApi";
+import { getGuardianChildInsights, GuardianApiError, standardScoreText } from "../services/guardianApi";
 
 const ROUND_LABELS: Record<number, string> = {
   1: "1st Eval",
@@ -76,6 +76,7 @@ export default function InsightsScreen({ navigation, route }: any) {
     const fallbackRound = insights.data.latest_round ?? rounds[rounds.length - 1].round;
     const explanation = rounds.find((entry) => entry.round === (selectedRound ?? fallbackRound))
       ?? rounds[rounds.length - 1];
+    const standardScore = standardScoreText(explanation);
     const skillGroups = ECCD_DOMAINS.filter((domain) => skills[domain.key]?.items.length);
 
     return (
@@ -111,9 +112,17 @@ export default function InsightsScreen({ navigation, route }: any) {
             {ROUND_LABELS[explanation.round].replace(" Eval", " evaluation")}
             {explanation.age ? ` · Age ${explanation.age.label}` : ""}
           </Text>
-          {explanation.standard_score !== null ? (
+          {standardScore !== null ? (
             <>
-              <Text style={[styles.summaryScore, isDark && darkStyles.text]}>{explanation.standard_score}</Text>
+              <Text
+                style={[
+                  styles.summaryScore,
+                  explanation.standard_score === null && styles.summaryScoreWords,
+                  isDark && darkStyles.text,
+                ]}
+              >
+                {standardScore}
+              </Text>
               <Text style={[styles.summaryCaption, isDark && darkStyles.mutedText]}>Standard score</Text>
               <Text style={[styles.summaryOverall, isDark && darkStyles.accentText]}>{explanation.overall}</Text>
             </>
@@ -402,6 +411,10 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: "#263447",
     marginTop: 6,
+  },
+  // "below 37" / "above 138", for a sum of scaled scores outside the official table.
+  summaryScoreWords: {
+    fontSize: 30,
   },
 
   summaryCaption: {

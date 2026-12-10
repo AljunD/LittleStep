@@ -100,6 +100,7 @@ class GuardianController extends Controller
                     ? count(array_filter($computed['raw_scores'], fn ($score) => $score !== null))
                     : 0,
                 'standard_score' => $computed['standard_score'] ?? null,
+                'standard_score_label' => $computed['standard_score_label'] ?? null,
                 'interpretation' => $computed['interpretation']['overall'] ?? null,
                 'domains' => [],
             ];

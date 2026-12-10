@@ -100,7 +100,7 @@ The app does **not** use expo-router. Navigation is a single React Navigation st
 
   Data comes from `getGuardianChildDomain()` (`GET /guardian/children/{id}/domains/{domain}`). Domain names, icons and colors live in `constants/eccd-domains.ts` (official Child's Record 2 order).
 - **Why this result? (Insights screen):** the Dashboard's **Latest result** card and the Domain screen's "Why this result?" link open `screens/InsightsScreen.tsx`. For each evaluation with a date, it shows:
-  - the standard score and overall interpretation, or how many of the 7 areas are scored so far
+  - the standard score and overall interpretation, or how many of the 7 areas are scored so far. A sum of scaled scores outside the official table shows as "below 37" or "above 138" (the API's `standard_score_label`, read through `standardScoreText()` in `services/guardianApi.ts`). The Dashboard's Latest result card does the same.
   - notes, e.g. items not answered yet, or an age outside the 3y1m–5y11m range
   - the numbered scoring steps: age in 30-day months, age band, raw score, scaled score, sum, standard score
   - each area's ✓ count, scaled score and interpretation (tap an area to open it)

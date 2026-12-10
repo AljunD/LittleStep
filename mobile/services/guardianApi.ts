@@ -40,6 +40,7 @@ export type GuardianDashboard = {
       date: string | null;
       completed_domains: number;
       standard_score: number | null;
+      standard_score_label?: string | null;
       interpretation: string | null;
       domains: Record<string, {
         label: string;
@@ -165,6 +166,7 @@ export type GuardianExplanation = {
   scored_domains: number;
   sum_scaled_score: number | null;
   standard_score: number | null;
+  standard_score_label?: string | null;
   overall: string | null;
   interpretation_code: string | null;
   steps: string[];
@@ -763,6 +765,14 @@ function isGuardianSkillsGroup(value: unknown): value is GuardianSkillsGroup {
       && typeof item.activity === "string");
 }
 
+/**
+ * The standard score as the teacher's record shows it: the number, or "below 37" / "above 138" when the
+ * sum of scaled scores is outside the official table. Null until all 7 domains are scored.
+ */
+export function standardScoreText(result: { standard_score: number | null; standard_score_label?: string | null }): string | null {
+  return result.standard_score_label ?? (result.standard_score === null ? null : String(result.standard_score));
+}
+
 function isGuardianExplanationDomain(value: unknown): value is GuardianExplanationDomain {
   return isRecord(value)
     && typeof value.label === "string"
@@ -784,6 +794,7 @@ function isGuardianExplanation(value: unknown): value is GuardianExplanation {
     && typeof value.scored_domains === "number"
     && isNumberOrNull(value.sum_scaled_score)
     && isNumberOrNull(value.standard_score)
+    && (value.standard_score_label === undefined || isOptionalString(value.standard_score_label))
     && isOptionalString(value.overall)
     && isStringArray(value.steps)
     && isStringArray(value.warnings);

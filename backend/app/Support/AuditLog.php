@@ -24,6 +24,7 @@ final class AuditLog
         'logout' => ['label' => 'Signed out', 'category' => 'security', 'color' => 'sky'],
         'login_failed' => ['label' => 'Failed sign-in', 'category' => 'security', 'color' => 'red'],
         'login_denied' => ['label' => 'Sign-in blocked', 'category' => 'security', 'color' => 'red'],
+        'sign_in_confirmed' => ['label' => 'Confirmed it was me', 'category' => 'security', 'color' => 'green'],
         'registered' => ['label' => 'Registered', 'category' => 'security', 'color' => 'green'],
         'email_verified' => ['label' => 'Email verified', 'category' => 'security', 'color' => 'blue'],
         'password_changed' => ['label' => 'Password changed', 'category' => 'security', 'color' => 'blue'],

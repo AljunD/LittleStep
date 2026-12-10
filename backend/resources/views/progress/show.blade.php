@@ -248,7 +248,7 @@
 
         <div class="p-2 sm:p-4 md:p-8 space-y-10">
             <p class="text-[11px] text-gray-600 mb-4 leading-relaxed">
-                Transfer the raw score for each domain in the table below. Using the <strong>Scaled Score Equivalent of Raw Scores Table</strong>, convert the raw scores to Scaled Scores appropriate to the age of the child. To arrive at the Sum of Scaled Scores, add the Scaled Scores across all domains. To derive the Standard Score, refer to the <strong>Standard Score Equivalent of Sums of Scaled Scores Table</strong>. Write the Child's age on each evaluation.
+                Transfer the raw score for each domain in the table below. Using the <a href="#scaled-score-tables" class="underline decoration-dotted underline-offset-2 hover:text-[#001f5b]"><strong>Scaled Score Equivalent of Raw Scores Table</strong></a>, convert the raw scores to Scaled Scores appropriate to the age of the child. To arrive at the Sum of Scaled Scores, add the Scaled Scores across all domains. To derive the Standard Score, refer to the <a href="#standard-score-table" class="underline decoration-dotted underline-offset-2 hover:text-[#001f5b]"><strong>Standard Score Equivalent of Sums of Scaled Scores Table</strong></a>. Write the Child's age on each evaluation.
             </p>
 
             <div class="w-full border-[3px] border-[#001f5b] overflow-hidden shadow-md">
@@ -355,15 +355,15 @@
                             <td class="px-1 sm:px-4 py-1 font-bold text-[9px] sm:text-xs text-[#e91e63] border-r-4 border-[#001f5b] break-words">Standard Score</td>
                             <td class="bg-[#879fb1] border-r border-white/20"></td>
                             <td class="border-r-2 border-[#001f5b] bg-white text-center font-bold text-[#001f5b]">
-                                {{ $computedByRound[1]['standard_score'] ?? '—' }}
+                                {{ $computedByRound[1]['standard_score_label'] ?? '—' }}
                             </td>
                             <td class="bg-[#879fb1] border-r border-white/20"></td>
                             <td class="border-r-2 border-[#001f5b] bg-white text-center font-bold text-[#001f5b]">
-                                {{ $computedByRound[2]['standard_score'] ?? '—' }}
+                                {{ $computedByRound[2]['standard_score_label'] ?? '—' }}
                             </td>
                             <td class="bg-[#879fb1] border-r border-white/20"></td>
                             <td class="bg-white text-center font-bold text-[#001f5b]">
-                                {{ $computedByRound[3]['standard_score'] ?? '—' }}
+                                {{ $computedByRound[3]['standard_score_label'] ?? '—' }}
                             </td>
                         </tr>
                         <tr class="h-16">
@@ -500,19 +500,39 @@
                             </div>
 
                             @php
-                                // Standard score chart: 20 (bottom) to 160 (top) over 609px; one column per test administration.
-                                $standardScores = [];
-                                $xTops = [];
+                                // Standard score chart: 20 (bottom) to 160 (top) over 609px. As on the official form and in the
+                                // PDF (ChildsRecord2Report::standardPoints()), each x goes in the column for the child's age at
+                                // test (3, 4 or 5 years), not in a column per evaluation. Evaluations at the same age sit side by
+                                // side in that column, and the x's are connected in the order they were tested.
+                                $ageColumns = [3 => 0, 4 => 1, 5 => 2];
+                                $marksByColumn = [];
                                 foreach ([1, 2, 3] as $round) {
                                     $stdScore = $computedByRound[$round]['standard_score'] ?? null;
-                                    $standardScores[$round] = $stdScore;
-                                    $xTops[$round] = $stdScore !== null && $stdScore >= 20 && $stdScore <= 160
-                                        ? ((160 - $stdScore) / 140) * 609
-                                        : null;
+                                    $column = $ageColumns[$computedByRound[$round]['age']['years'] ?? null] ?? null;
+                                    if ($stdScore !== null && $stdScore >= 20 && $stdScore <= 160 && $column !== null) {
+                                        $marksByColumn[$column][] = ['round' => $round, 'score' => $stdScore];
+                                    }
+                                }
+                                $standardMarks = [];
+                                foreach ($marksByColumn as $column => $entries) {
+                                    foreach ($entries as $index => $entry) {
+                                        $standardMarks[$entry['round']] = $entry + [
+                                            'column' => $column,
+                                            // Percent of the chart's width: the column's center, shifted for a shared column.
+                                            'left' => ($column + 0.5 + ($index - (count($entries) - 1) / 2) * 0.19) / 3 * 100,
+                                            'top' => ((160 - $entry['score']) / 140) * 609,
+                                            'date' => \Carbon\Carbon::parse($assessmentDates[$entry['round']])->format('m/d/Y'),
+                                        ];
+                                    }
+                                }
+                                ksort($standardMarks);
+                                $datesByColumn = [];
+                                foreach ($standardMarks as $mark) {
+                                    $datesByColumn[$mark['column']][] = $mark['date'];
                                 }
                             @endphp
                             <div class="relative flex-1 grid grid-cols-3 h-[609px]">
-                                @foreach ($xTops as $round => $xTop)
+                                @foreach ($ageColumns as $column)
                                     <div @class(['relative overflow-hidden', 'border-r border-[#001f5b]/30' => ! $loop->last])>
                                         <div class="absolute top-0 w-full h-[174px] bg-[#fffd66]"></div>
                                         <div class="absolute top-[174px] w-full h-[217.5px] bg-[#ffff99]"></div>
@@ -526,17 +546,20 @@
                                                 @endfor
                                             </div>
                                         </div>
+                                    </div>
+                                @endforeach
 
-                                        @if ($xTop !== null)
-                                            <div class="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 z-10" @style(['top: '.$xTop.'px'])>
-                                                <span class="font-black text-[#001f5b] text-xl leading-none">x</span>
-                                            </div>
-                                        @endif
+                                @foreach ($standardMarks as $round => $mark)
+                                    <div class="absolute -translate-x-1/2 -translate-y-1/2 z-10" data-standard-mark="{{ $round }}"
+                                         @style(['left: '.round($mark['left'], 2).'%', 'top: '.$mark['top'].'px'])>
+                                        <span class="font-black text-[#001f5b] text-xl leading-none">x</span>
                                     </div>
                                 @endforeach
 
                                 {{-- After the columns so their tinted backgrounds don't cover it; z-20 keeps it above the x marks' layer. --}}
-                                <x-score-line class="inset-0 z-20" :scores="array_values($standardScores)" :min="20" :max="160" :rows="false" />
+                                <x-score-line class="inset-0 z-20" :scores="array_column($standardMarks, 'score')"
+                                    :positions="array_map(fn (array $mark) => $mark['left'] / 100, array_values($standardMarks))"
+                                    :min="20" :max="160" :rows="false" />
                             </div>
                         </div>
 
@@ -544,22 +567,17 @@
                             <div class="border-r-2 border-[#001f5b] flex items-center px-4 py-3">
                                 <span class="text-xs font-black text-[#001f5b] uppercase">Date Tested</span>
                             </div>
+                            {{-- Each date sits under its x, in the same age column (as in the PDF). --}}
                             <div class="grid grid-cols-3 font-bold text-sm">
-                                <div class="p-4 border-r border-[#001f5b] text-center underline decoration-dotted">
-                                    {{ !empty($assessmentDates[1])
-                                        ? \Carbon\Carbon::parse($assessmentDates[1])->format('m/d/Y')
-                                        : 'MM / DD / YYYY' }}
-                                </div>
-                                <div class="p-4 border-r border-[#001f5b] text-center">
-                                    {{ !empty($assessmentDates[2])
-                                        ? \Carbon\Carbon::parse($assessmentDates[2])->format('m/d/Y')
-                                        : 'MM / DD / YYYY' }}
-                                </div>
-                                <div class="p-4 text-center">
-                                    {{ !empty($assessmentDates[3])
-                                        ? \Carbon\Carbon::parse($assessmentDates[3])->format('m/d/Y')
-                                        : 'MM / DD / YYYY' }}
-                                </div>
+                                @foreach ($ageColumns as $column)
+                                    <div @class(['p-4 text-center flex flex-wrap justify-center gap-x-6', 'border-r border-[#001f5b]' => ! $loop->last]) data-standard-dates="{{ $column }}">
+                                        @forelse ($datesByColumn[$column] ?? [] as $date)
+                                            <span class="underline decoration-dotted">{{ $date }}</span>
+                                        @empty
+                                            <span>MM / DD / YYYY</span>
+                                        @endforelse
+                                    </div>
+                                @endforeach
                             </div>
                         </div>
                     </div>

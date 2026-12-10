@@ -24,6 +24,7 @@ import {
   GuardianDashboard,
   GuardianPhotoSource,
   logoutGuardian,
+  standardScoreText,
 } from "../services/guardianApi";
 import { DarkColors, Layout } from "../constants/theme";
 import { ECCD_DOMAINS, EccdDomain, getEccdDomain } from "../constants/eccd-domains";
@@ -140,6 +141,7 @@ export default function DashboardScreen({
   const latestRoundData = currentDashboard?.progress.latest_round
     ? currentDashboard.progress.rounds[currentDashboard.progress.latest_round]
     : null;
+  const latestStandardScore = latestRoundData ? standardScoreText(latestRoundData) : null;
 
   const handleLogout = async () => {
     try {
@@ -326,15 +328,23 @@ export default function DashboardScreen({
               <View style={styles.resultText}>
                 <Text style={[styles.resultLabel, isDark && darkStyles.mutedText]}>LATEST RESULT</Text>
                 <Text style={[styles.resultValue, isDark && darkStyles.text]} numberOfLines={2}>
-                  {latestRoundData.standard_score !== null && latestRoundData.interpretation
+                  {latestStandardScore !== null && latestRoundData.interpretation
                     ? latestRoundData.interpretation
                     : `${latestRoundData.completed_domains} of 7 areas scored so far`}
                 </Text>
                 <Text style={[styles.resultLink, isDark && darkStyles.accentText]}>Why this result? ›</Text>
               </View>
-              {latestRoundData.standard_score !== null && (
+              {latestStandardScore !== null && (
                 <View style={styles.resultScore}>
-                  <Text style={[styles.resultScoreValue, isDark && darkStyles.text]}>{latestRoundData.standard_score}</Text>
+                  <Text
+                    style={[
+                      styles.resultScoreValue,
+                      latestRoundData.standard_score === null && styles.resultScoreWords,
+                      isDark && darkStyles.text,
+                    ]}
+                  >
+                    {latestStandardScore}
+                  </Text>
                   <Text style={[styles.resultScoreCaption, isDark && darkStyles.mutedText]}>Standard</Text>
                 </View>
               )}
@@ -695,6 +705,10 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: "800",
     color: "#263447",
+  },
+  // "below 37" / "above 138", for a sum of scaled scores outside the official table.
+  resultScoreWords: {
+    fontSize: 15,
   },
   resultScoreCaption: {
     fontSize: 10,

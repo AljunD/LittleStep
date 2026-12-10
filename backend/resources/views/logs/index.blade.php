@@ -31,15 +31,26 @@
     </x-page-header>
 
     @if($summary['recent_failed_sign_ins'] > 0)
+        @php
+            $failedCount = $summary['recent_failed_sign_ins'];
+        @endphp
         <div class="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between" role="alert">
             <div class="flex items-start gap-3 text-sm text-red-800">
                 <i class="fas fa-shield-halved mt-0.5" aria-hidden="true"></i>
                 <p>
-                    <span class="font-bold">{{ $summary['recent_failed_sign_ins'] }} failed or blocked sign-in {{ $summary['recent_failed_sign_ins'] === 1 ? 'attempt' : 'attempts' }}</span>
+                    <span class="font-bold">{{ $failedCount }} failed or blocked sign-in {{ $failedCount === 1 ? 'attempt' : 'attempts' }}</span>
                     on your account in the last {{ ActivityLogService::FAILED_SIGN_IN_ALERT_DAYS }} days. If this wasn't you, change your password.
                 </p>
             </div>
-            <x-button variant="danger" :href="route('settings.profile').'#change-password'">Change Password</x-button>
+            <div class="flex flex-wrap gap-2">
+                <form action="{{ route('logs.confirm-sign-ins') }}" method="POST"
+                      data-confirm="Confirm that {{ $failedCount === 1 ? 'this sign-in attempt was' : 'these '.$failedCount.' sign-in attempts were' }} yours? The alert will come back if there is a new failed attempt.">
+                    @csrf
+                    <input type="hidden" name="through" value="{{ $summary['latest_failed_sign_in_id'] }}">
+                    <x-button type="submit" variant="secondary">This was me</x-button>
+                </form>
+                <x-button variant="danger" :href="route('settings.profile').'#change-password'">Change Password</x-button>
+            </div>
         </div>
     @endif
 

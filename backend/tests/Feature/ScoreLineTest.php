@@ -40,6 +40,15 @@ class ScoreLineTest extends TestCase
         $this->assertSame([[50.0, 428.57, 150.0, 214.29], [150.0, 214.29, 250.0, 0.0]], $this->lines($html));
     }
 
+    public function test_marks_can_be_placed_anywhere_across_the_width(): void
+    {
+        // Standard Scores chart: x's go in their age column, so two can share a column.
+        $html = $this->render([81, 101], ['min' => 20, 'max' => 160, 'rows' => false, 'positions' => [0.4683, 0.5317]]);
+
+        $this->assertStringContainsString('viewBox="0 0 200 1000"', $html);
+        $this->assertSame([[93.66, 564.29, 106.34, 421.43]], $this->lines($html));
+    }
+
     public function test_a_missing_or_out_of_range_score_breaks_the_line(): void
     {
         $this->assertSame([[250.0, 1250.0, 350.0, 1150.0]], $this->lines($this->render([10, null, 7, 8])));

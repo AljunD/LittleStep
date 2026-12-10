@@ -172,6 +172,7 @@ Route::prefix('logs')->middleware(['auth', 'verified', 'teacher'])->group(functi
     Route::get('/export', [LogsController::class, 'export'])
         ->middleware('throttle:10,1')
         ->name('logs.export');
+    Route::post('/confirm-sign-ins', [LogsController::class, 'confirmSignIns'])->name('logs.confirm-sign-ins');
     Route::get('/{log}', [LogsController::class, 'show'])->whereNumber('log')->name('logs.show');
 });
 

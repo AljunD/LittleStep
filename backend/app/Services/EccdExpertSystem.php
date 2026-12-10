@@ -38,6 +38,23 @@ class EccdExpertSystem
         '5.1-5.11' => ['label' => '5.1–5.11', 'range' => '5 years 1 month to 5 years 11 months'],
     ];
 
+    /** Standard Score Equivalent of Sums of Scaled Scores Table (Technical Manual p. 22): sum of scaled scores => standard score. */
+    private const STANDARD_SCORES = [
+        29 => 37, 30 => 38, 31 => 40, 32 => 41, 33 => 43, 34 => 44,
+        35 => 45, 36 => 47, 37 => 48, 38 => 50, 39 => 51, 40 => 53,
+        41 => 54, 42 => 56, 43 => 57, 44 => 59, 45 => 60, 46 => 62,
+        47 => 63, 48 => 65, 49 => 66, 50 => 67, 51 => 69, 52 => 70,
+        53 => 72, 54 => 73, 55 => 75, 56 => 76, 57 => 78, 58 => 79,
+        59 => 81, 60 => 82, 61 => 84, 62 => 85, 63 => 86, 64 => 88,
+        65 => 89, 66 => 91, 67 => 92, 68 => 94, 69 => 95, 70 => 97,
+        71 => 98, 72 => 100, 73 => 101, 74 => 103, 75 => 104,
+        76 => 105, 77 => 107, 78 => 108, 79 => 110, 80 => 111,
+        81 => 113, 82 => 114, 83 => 116, 84 => 117, 85 => 119,
+        86 => 120, 87 => 122, 88 => 123, 89 => 124, 90 => 126,
+        91 => 127, 92 => 129, 93 => 130, 94 => 132, 95 => 133,
+        96 => 135, 97 => 136, 98 => 138,
+    ];
+
     private ?array $checklistItemIdsByDomain = null;
 
     public function compute(ProgressRecord $progressRecord, int $round = 1): array
@@ -74,7 +91,7 @@ class EccdExpertSystem
 
         $standardScore = $this->convertToStandardScore($sumScaled);
 
-        $interpretation = $this->interpret($standardScore, $scaledScores);
+        $interpretation = $this->interpret($standardScore ?? $this->standardScoreBeyondTable($sumScaled), $scaledScores);
 
         return [
             'birth_date'       => Carbon::parse($birthDate)->toDateString(),
@@ -84,11 +101,67 @@ class EccdExpertSystem
             'scaled_scores'    => $scaledScores,
             'sum_scaled_score' => $sumScaled,
             'standard_score'   => $standardScore,
+            'standard_score_label' => $this->standardScoreLabel($sumScaled),
             'interpretation'   => $interpretation,
         ];
     }
 
+    /**
+     * The standard score as written on the record: the table's number, or "below 37" / "above 138" when the sum of
+     * scaled scores is outside the table (sums 29–98). The manual gives no number there, so none is made up.
+     */
+    public function standardScoreLabel(?int $sumScaled): ?string
+    {
+        return match ($this->sumOutsideTable($sumScaled)) {
+            'below' => 'below '.min(self::STANDARD_SCORES),
+            'above' => 'above '.max(self::STANDARD_SCORES),
+            default => $sumScaled === null ? null : (string) $this->convertToStandardScore($sumScaled),
+        };
+    }
+
+    /** 'below' for a sum under the table's lowest sum (29), 'above' for one over its highest (98), otherwise null. */
+    private function sumOutsideTable(?int $sumScaled): ?string
+    {
+        return match (true) {
+            $sumScaled === null, isset(self::STANDARD_SCORES[$sumScaled]) => null,
+            $sumScaled < array_key_first(self::STANDARD_SCORES) => 'below',
+            default => 'above',
+        };
+    }
+
+    /**
+     * A sum outside the table has no standard score, but its interpretation is certain: below 37 is in
+     * "69 and below" and above 138 is in "130 and above". This score just past the table's end is used
+     * only to pick that interpretation, never shown or saved.
+     */
+    private function standardScoreBeyondTable(?int $sumScaled): ?int
+    {
+        return match ($this->sumOutsideTable($sumScaled)) {
+            'below' => min(self::STANDARD_SCORES) - 1,
+            'above' => max(self::STANDARD_SCORES) + 1,
+            default => null,
+        };
+    }
+
     public function computeAge($birthDate, $testDate): array
+    {
+        ['years' => $years, 'months' => $months, 'days' => $days] = $this->ageSubtraction($birthDate, $testDate)['age'];
+
+        return [
+            'years'   => $years,
+            'months'  => $months,
+            'days'    => $days,
+            'label'   => "{$years}y {$months}m",
+            'decimal' => round($years + ($months / 12), 2),
+            'band'    => $this->getAgeBand($years, $months),
+        ];
+    }
+
+    /**
+     * The manual's age computation written out: date tested − date of birth (year, month, day). A month borrowed for the
+     * days counts as 30 days, and a year borrowed for the months as 12 months. Nothing is rounded off.
+     */
+    public function ageSubtraction($birthDate, $testDate): array
     {
         $birth = Carbon::parse($birthDate)->startOfDay();
         $test  = Carbon::parse($testDate)->startOfDay();
@@ -101,22 +174,23 @@ class EccdExpertSystem
         $months = $test->month - $birth->month;
         $days   = $test->day - $birth->day;
 
-        if ($days < 0) {
+        $borrowedMonth = $days < 0;
+        if ($borrowedMonth) {
             $months--;
-            $days += 30; 
+            $days += 30;
         }
-        if ($months < 0) {
+        $borrowedYear = $months < 0;
+        if ($borrowedYear) {
             $years--;
             $months += 12;
         }
 
         return [
-            'years'   => $years,
-            'months'  => $months,
-            'days'    => $days,
-            'label'   => "{$years}y {$months}m",
-            'decimal' => round($years + ($months / 12), 2),
-            'band'    => $this->getAgeBand($years, $months),
+            'tested' => ['year' => $test->year, 'month' => $test->month, 'day' => $test->day],
+            'birth' => ['year' => $birth->year, 'month' => $birth->month, 'day' => $birth->day],
+            'age' => ['years' => $years, 'months' => $months, 'days' => $days],
+            'borrowed_month' => $borrowedMonth,
+            'borrowed_year' => $borrowedYear,
         ];
     }
 
@@ -231,7 +305,8 @@ class EccdExpertSystem
         $scoredDomains = count(array_filter($computed['raw_scores'] ?? [], fn ($raw) => $raw !== null));
         $sumScaled = $computed['sum_scaled_score'] ?? null;
         $standardScore = $computed['standard_score'] ?? null;
-        $overall = $standardScore === null ? null : ($computed['interpretation']['overall'] ?? null);
+        $standardScoreLabel = $computed['standard_score_label'] ?? null;
+        $overall = $standardScoreLabel === null ? null : ($computed['interpretation']['overall'] ?? null);
 
         $steps = [];
         if ($age === null) {
@@ -254,9 +329,14 @@ class EccdExpertSystem
         $steps[] = $sumScaled !== null
             ? "Sum of the 7 scaled scores: {$sumScaled}."
             : 'Sum of scaled scores: available once all 7 domains have a scaled score.';
-        $steps[] = $standardScore !== null
-            ? "Standard score: {$standardScore}, which means: {$overall}."
-            : 'Standard score: available once the sum of scaled scores is known.';
+        $steps[] = match (true) {
+            $standardScore !== null => "Standard score: {$standardScore}, which means: {$overall}.",
+            $standardScoreLabel !== null => sprintf(
+                'Standard score: %s, which means: %s. The official table lists sums of scaled scores from %d to %d only, so a sum of %d has no exact standard score.',
+                $standardScoreLabel, $overall, array_key_first(self::STANDARD_SCORES), array_key_last(self::STANDARD_SCORES), $sumScaled
+            ),
+            default => 'Standard score: available once the sum of scaled scores is known.',
+        };
 
         if ($answeredTotal === 0) {
             $warnings[] = 'No checklist results have been recorded for this evaluation yet.';
@@ -278,6 +358,7 @@ class EccdExpertSystem
             'scored_domains' => $scoredDomains,
             'sum_scaled_score' => $sumScaled,
             'standard_score' => $standardScore,
+            'standard_score_label' => $standardScoreLabel,
             'overall' => $overall,
             'interpretation_code' => $computed['interpretation']['code'] ?? null,
             'steps' => $steps,
@@ -342,6 +423,116 @@ class EccdExpertSystem
         }
 
         return $skills;
+    }
+
+    /**
+     * The official conversion tables (Technical Manual pp. 18–19, 21, 22 and 24) with each evaluation's scores marked.
+     * $computedByRound maps an evaluation round (1–3) to its compute() result.
+     */
+    public function conversionTables(array $computedByRound): array
+    {
+        $computedByRound = array_filter($computedByRound);
+
+        $ageBands = [];
+        foreach (self::AGE_BAND_RANGES as $band => $meta) {
+            $bandRounds = array_keys(array_filter(
+                $computedByRound,
+                fn (array $computed) => ($computed['age']['band'] ?? null) === $band
+            ));
+
+            $rows = [];
+            foreach ($this->scaledScoreTable($band) as $scaled => $rawRanges) {
+                foreach ($rawRanges as $domainKey => $raw) {
+                    $rows[$scaled][$domainKey] = [
+                        'raw' => $raw,
+                        'rounds' => array_values(array_filter(
+                            $bandRounds,
+                            fn (int $round) => ($computedByRound[$round]['scaled_scores'][$domainKey] ?? null) === $scaled
+                        )),
+                    ];
+                }
+            }
+
+            $ageBands[$band] = $meta + [
+                'ages' => array_combine($bandRounds, array_map(fn (int $round) => $computedByRound[$round]['age']['label'], $bandRounds)),
+                'rows' => $rows,
+            ];
+        }
+
+        $sums = array_filter(
+            array_map(fn (array $computed) => $computed['sum_scaled_score'] ?? null, $computedByRound),
+            fn (?int $sum) => $sum !== null
+        );
+        $standardRows = [];
+        foreach (self::STANDARD_SCORES as $sum => $standard) {
+            $standardRows[$sum] = ['standard' => $standard, 'rounds' => array_keys($sums, $sum, true)];
+        }
+
+        // Every sum has an overall interpretation, including a sum outside the table.
+        $overallByRound = [];
+        $outside = [];
+        foreach ($sums as $round => $sum) {
+            $overallByRound[$round] = $computedByRound[$round]['interpretation']['overall'] ?? null;
+            if (! isset(self::STANDARD_SCORES[$sum])) {
+                $outside[$round] = ['sum' => $sum, 'standard' => $this->standardScoreLabel($sum), 'interpretation' => $overallByRound[$round]];
+            }
+        }
+
+        // Banded with interpret() itself, so the wording and cut-offs always match the scores on the page.
+        $standardRanges = array_map(function (array $range) use ($overallByRound) {
+            $rangeSums = array_keys(array_filter(
+                self::STANDARD_SCORES,
+                fn (int $standard) => $standard >= $range['min'] && $standard <= $range['max']
+            ));
+
+            return $range + [
+                'sums' => [min($rangeSums), max($rangeSums)],
+                'rounds' => array_keys($overallByRound, $range['interpretation'], true),
+            ];
+        }, $this->interpretationRanges(
+            range(min(self::STANDARD_SCORES), max(self::STANDARD_SCORES)),
+            fn (int $standard) => $this->interpret($standard, [])['overall']
+        ));
+        // The first and last rows are open-ended, as in the manual ("69 and below", "130 and above"), and so are their
+        // sums: a sum below 29 or above 98 falls in them too.
+        $last = array_key_last($standardRanges);
+        $standardRanges[0]['min'] = $standardRanges[0]['sums'][0] = null;
+        $standardRanges[$last]['max'] = $standardRanges[$last]['sums'][1] = null;
+
+        return [
+            'domains' => self::DOMAIN_LABELS,
+            // Child's Record 2 items per domain: the highest raw score each domain's column can hold.
+            'item_counts' => array_map('count', $this->checklistItemIdsByDomain()),
+            'age_bands' => $ageBands,
+            'scaled_interpretations' => $this->interpretationRanges(
+                range(1, 19),
+                fn (int $scaled) => $this->interpretScaledScore($scaled)
+            ),
+            'standard_scores' => [
+                'rows' => $standardRows,
+                'sums' => $sums,
+                'outside' => $outside,
+            ],
+            'standard_interpretations' => $standardRanges,
+        ];
+    }
+
+    /** Groups consecutive scores that share an interpretation into ['min', 'max', 'interpretation'] ranges. */
+    private function interpretationRanges(array $scores, callable $interpretation): array
+    {
+        $ranges = [];
+        foreach ($scores as $score) {
+            $label = $interpretation($score);
+            $last = array_key_last($ranges);
+
+            if ($last !== null && $ranges[$last]['interpretation'] === $label) {
+                $ranges[$last]['max'] = $score;
+            } else {
+                $ranges[] = ['min' => $score, 'max' => $score, 'interpretation' => $label];
+            }
+        }
+
+        return $ranges;
     }
 
     private function checklistItemIdsByDomain(): array
@@ -543,29 +734,39 @@ class EccdExpertSystem
         ];
     }
 
+    /**
+     * The Scaled Score Equivalent of Raw Scores Table for one age band, laid out like the manual (pp. 18–19):
+     * scaled score 1–19 => domain key => [lowest raw score, highest raw score], or null when no raw score converts to it.
+     */
+    public function scaledScoreTable(string $band): array
+    {
+        $table = $this->getScaledScoreTables()[$band]
+            ?? throw new InvalidArgumentException("Unknown ECCD age band: {$band}.");
+
+        $rows = [];
+        foreach (range(1, 19) as $scaled) {
+            foreach (self::DOMAIN_KEYS as $domainKey) {
+                $raw = $table[$domainKey][$scaled] ?? null;
+                $rows[$scaled][$domainKey] = $raw === null ? null : (is_array($raw) ? $raw : [$raw, $raw]);
+            }
+        }
+
+        return $rows;
+    }
+
+    /** The Standard Score Equivalent of Sums of Scaled Scores Table: sum of scaled scores => standard score. */
+    public function standardScoreTable(): array
+    {
+        return self::STANDARD_SCORES;
+    }
+
     public function convertToStandardScore(?int $sumScaled): ?int
     {
         if ($sumScaled === null) {
             return null;
         }
 
-        $table = [
-            29 => 37, 30 => 38, 31 => 40, 32 => 41, 33 => 43, 34 => 44,
-            35 => 45, 36 => 47, 37 => 48, 38 => 50, 39 => 51, 40 => 53,
-            41 => 54, 42 => 56, 43 => 57, 44 => 59, 45 => 60, 46 => 62,
-            47 => 63, 48 => 65, 49 => 66, 50 => 67, 51 => 69, 52 => 70,
-            53 => 72, 54 => 73, 55 => 75, 56 => 76, 57 => 78, 58 => 79,
-            59 => 81, 60 => 82, 61 => 84, 62 => 85, 63 => 86, 64 => 88,
-            65 => 89, 66 => 91, 67 => 92, 68 => 94, 69 => 95, 70 => 97,
-            71 => 98, 72 => 100, 73 => 101, 74 => 103, 75 => 104,
-            76 => 105, 77 => 107, 78 => 108, 79 => 110, 80 => 111,
-            81 => 113, 82 => 114, 83 => 116, 84 => 117, 85 => 119,
-            86 => 120, 87 => 122, 88 => 123, 89 => 124, 90 => 126,
-            91 => 127, 92 => 129, 93 => 130, 94 => 132, 95 => 133,
-            96 => 135, 97 => 136, 98 => 138,
-        ];
-
-        return $table[$sumScaled] ?? null;
+        return self::STANDARD_SCORES[$sumScaled] ?? null;
     }
 
     public function interpret(?int $standardScore, array $scaledScores): array
