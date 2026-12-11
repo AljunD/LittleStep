@@ -56,14 +56,16 @@ LittleStep/
 │   │   │   └── Requests/             Validation for search, filter and settings forms
 │   │   ├── Models/                   User, Teacher, Guardian, Child, ProgressRecord, Domain, DomainResult,
 │   │   │                             DomainObservation, DomainScore, EccdChecklistItem, Log
+│   │   ├── Casts/                    Capitalized (consistent capital letters on saving)
 │   │   ├── Services/
 │   │   │   ├── EccdExpertSystem.php        Scoring engine
 │   │   │   ├── ChildsRecord2Report.php     20-page official Child's Record 2 PDF
 │   │   │   ├── DashboardInsightsService.php
+│   │   │   ├── EvaluationProgressService.php
 │   │   │   ├── ActivityLogService.php
 │   │   │   ├── ChildProfileSummary.php
 │   │   │   └── TeacherPasswordService.php
-│   │   ├── Support/                  FormRules, SafeMail, TemporaryPassword, AuditLog, TeacherRegistration,
+│   │   ├── Support/                  FormRules, Capitalize, SafeMail, TemporaryPassword, AuditLog, TeacherRegistration,
 │   │   │                             GuardianAppLink, Search, DisplayTheme
 │   │   ├── Notifications/            Verify-email and password-changed emails
 │   │   └── helpers.php               recordLog() audit helper

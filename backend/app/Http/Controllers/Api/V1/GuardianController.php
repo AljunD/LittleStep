@@ -7,6 +7,7 @@ use App\Models\Child;
 use App\Models\EccdChecklistItem;
 use App\Models\ProgressRecord;
 use App\Services\EccdExpertSystem;
+use App\Support\FormRules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -31,7 +32,7 @@ class GuardianController extends Controller
             'sex' => $guardian->sex,
             'contact_number' => $guardian->contact_number,
             'relationship_to_child' => $guardian->relationship_to_child,
-            'address' => $guardian->address,
+            'address' => FormRules::formatAddress($guardian->address),
         ], 200);
     }
 
@@ -318,7 +319,7 @@ class GuardianController extends Controller
             'last_name' => $child->last_name,
             'sex' => $child->sex,
             'date_of_birth' => $child->date_of_birth,
-            'address' => $child->address,
+            'address' => FormRules::formatAddress($child->address) ?: null,
             'handedness' => $child->handedness,
             'is_studying' => (bool) $child->is_studying,
             'school_name' => $child->school_name,

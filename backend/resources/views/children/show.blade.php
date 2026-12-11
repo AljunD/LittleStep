@@ -54,9 +54,8 @@
     <section class="rounded-2xl border border-gray-200/70 bg-white p-6">
         <div class="flex flex-col items-center gap-6 md:flex-row md:items-start">
             <div class="relative shrink-0">
-                <div class="h-32 w-32 overflow-hidden rounded-2xl border border-gray-200 bg-gray-100">
-                    <img src="{{ $child->photo_path ? route('children.photo', $child->id) : asset('images/sample-child.jpg') }}"
-                         alt="{{ $child->first_name }}'s photo" class="h-full w-full object-cover">
+                <div class="h-32 w-32 overflow-hidden rounded-2xl border border-gray-200 bg-gray-100 text-4xl">
+                    <x-child-photo :child="$child" />
                 </div>
             </div>
 
@@ -125,7 +124,7 @@
             <div>
                 <p class="text-sm font-semibold text-gray-500">Evaluations</p>
                 <p class="text-xl font-extrabold text-gray-900">{{ $summary['evaluations_done'] }} of 3</p>
-                <p class="text-xs text-gray-400">{{ $record ? 'Dates recorded' : 'No progress record yet' }}</p>
+                <p class="text-xs text-gray-400">{{ $record ? 'Completed' : 'No progress record yet' }}</p>
             </div>
         </div>
         <div class="flex items-center gap-4 rounded-2xl border border-gray-200/70 bg-white p-5">
@@ -150,13 +149,13 @@
         <div class="space-y-6 lg:col-span-2">
             {{-- ECCD progress --}}
             <section class="space-y-5 rounded-2xl border border-gray-200/70 bg-white p-6" data-child-progress>
-                <div class="flex items-start justify-between gap-4">
+                <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:gap-4">
                     <div>
                         <h2 class="text-base font-extrabold text-gray-900">ECCD Progress</h2>
                         <p class="text-sm text-gray-500">Scores from the ECCD checklist, computed the same way as the progress record.</p>
                     </div>
                     @if($record)
-                        <x-status-badge :status="$record->status" />
+                        <x-progress-status class="shrink-0 sm:text-right" :status="$summary['current']['status']" :completed="$summary['current']['completed']" :round="$summary['current']['round']" />
                     @endif
                 </div>
 
@@ -181,7 +180,7 @@
                                             <p class="text-[11px] text-gray-400">Standard score</p>
                                             <p class="text-xl font-extrabold text-gray-900">{{ $evaluation['standard_score_label'] ?? '—' }}</p>
                                         </div>
-                                        <span class="text-xs text-gray-500">{{ $evaluation['scored_domains'] }}/7 domains</span>
+                                        <span class="text-xs text-gray-500">{{ $evaluation['completed_domains'] }}/7 domains</span>
                                     </div>
                                     @if($evaluation['interpretation_code'])
                                         <x-badge :color="$overallBands[$evaluation['interpretation_code']]['color']" class="mt-2">{{ $overallBands[$evaluation['interpretation_code']]['label'] }}</x-badge>

@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Child;
+use App\Models\EccdChecklistItem;
 use App\Models\Guardian;
 use App\Models\ProgressRecord;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Services\EccdExpertSystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -98,9 +100,14 @@ class RoutingTest extends TestCase
         $this->assertMatchesRegularExpression('/<a href="'.preg_quote(e(route('children.show', $pending->child_id)), '/').'" role="menuitem"/', $html);
     }
 
-    public function test_the_progress_list_filters_by_record_status(): void
+    public function test_the_progress_list_filters_by_the_current_evaluations_status(): void
     {
-        $this->childWithRecord('Ana', 'completed');
+        $ana = $this->childWithRecord('Ana', 'in_progress');
+        foreach (array_keys(EccdExpertSystem::DOMAIN_LABELS) as $domain) {
+            $item = EccdChecklistItem::create(['domain' => $domain, 'activity' => 'Item', 'item_number' => 1]);
+            $ana->domains()->create(['checklist_item_id' => $item->id, 'evaluation_round' => 1, 'status' => 'completed'])
+                ->results()->create(['present' => 'check']);
+        }
         $this->childWithRecord('Ben', 'in_progress');
         $this->childWithRecord('Cara', 'pending');
 

@@ -4,11 +4,7 @@
 
 @section('content')
 @php
-    $addressParts = array_map('trim', explode(',', $child->address ?? ''));
-    $barangay = $addressParts[0] ?? '';
-    $municipality = $addressParts[1] ?? '';
-    $province = $addressParts[2] ?? '';
-    $region = $addressParts[3] ?? '';
+    ['barangay' => $barangay, 'municipality' => $municipality, 'province' => $province, 'region' => $region] = \App\Support\FormRules::splitAddress($child->address);
 @endphp
 
 <div class="max-w-4xl mx-auto my-10">
@@ -40,15 +36,15 @@
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div class="space-y-2">
                             <label class="text-sm font-semibold text-gray-700">First Name <span class="text-red-500">*</span></label>
-                            <input type="text" maxlength="255" id="childFirst" name="first_name" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('first_name', $child->first_name) }}" required>
+                            <input type="text" autocapitalize="words" maxlength="255" id="childFirst" name="first_name" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('first_name', $child->first_name) }}" required>
                         </div>
                         <div class="space-y-2">
                             <label class="text-sm font-semibold text-gray-700">Middle Name</label>
-                            <input type="text" maxlength="255" id="childMiddle" name="middle_name" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('middle_name', $child->middle_name) }}">
+                            <input type="text" autocapitalize="words" maxlength="255" id="childMiddle" name="middle_name" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('middle_name', $child->middle_name) }}">
                         </div>
                         <div class="space-y-2">
                             <label class="text-sm font-semibold text-gray-700">Last Name <span class="text-red-500">*</span></label>
-                            <input type="text" maxlength="255" id="childLast" name="last_name" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('last_name', $child->last_name) }}" required>
+                            <input type="text" autocapitalize="words" maxlength="255" id="childLast" name="last_name" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('last_name', $child->last_name) }}" required>
                         </div>
                     </div>
 
@@ -72,19 +68,19 @@
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div class="space-y-2">
                                 <label class="text-sm text-gray-600">Barangay</label>
-                                <input type="text" maxlength="255" id="childBarangay" name="barangay" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('barangay', $barangay) }}">
+                                <input type="text" autocapitalize="words" maxlength="255" id="childBarangay" name="barangay" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('barangay', $barangay) }}">
                             </div>
                             <div class="space-y-2">
                                 <label class="text-sm text-gray-600">Municipality/City</label>
-                                <input type="text" maxlength="255" id="childMunicipality" name="municipality" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('municipality', $municipality) }}">
+                                <input type="text" autocapitalize="words" maxlength="255" id="childMunicipality" name="municipality" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('municipality', $municipality) }}">
                             </div>
                             <div class="space-y-2">
                                 <label class="text-sm text-gray-600">Province</label>
-                                <input type="text" maxlength="255" id="childProvince" name="province" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('province', $province) }}">
+                                <input type="text" autocapitalize="words" maxlength="255" id="childProvince" name="province" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('province', $province) }}">
                             </div>
                             <div class="space-y-2">
                                 <label class="text-sm text-gray-600">Region</label>
-                                <input type="text" maxlength="255" id="childRegion" name="region" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('region', $region) }}">
+                                <input type="text" autocapitalize="words" maxlength="255" id="childRegion" name="region" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('region', $region) }}">
                             </div>
                         </div>
                     </div>
@@ -116,7 +112,7 @@
 
                     <div id="schoolNameField" class="space-y-2 {{ $isStudying ? '' : 'hidden' }}">
                         <label class="text-sm font-semibold text-gray-700">School / Learning Center / Day Care</label>
-                        <input type="text" maxlength="255" id="childSchool" name="school_name" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('school_name', $child->school_name) }}">
+                        <input type="text" autocapitalize="words" maxlength="255" id="childSchool" name="school_name" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" value="{{ old('school_name', $child->school_name) }}">
                     </div>
                 </div>
 
@@ -126,9 +122,9 @@
                     <div class="space-y-6">
                         <h3 class="text-lg font-bold text-gray-900">Father’s Information</h3>
                         <div class="space-y-4">
-                            <input type="text" maxlength="255" id="fatherName" name="fathers_name" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Full Name" value="{{ old('fathers_name', $child->fathers_name) }}">
+                            <input type="text" autocapitalize="words" maxlength="255" id="fatherName" name="fathers_name" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Full Name" value="{{ old('fathers_name', $child->fathers_name) }}">
                             <input type="number" id="fatherAge" name="fathers_age" min="10" max="120" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Age" value="{{ old('fathers_age', $child->fathers_age) }}">
-                            <input type="text" maxlength="255" id="fatherOccupation" name="fathers_occupation" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Occupation" value="{{ old('fathers_occupation', $child->fathers_occupation) }}">
+                            <input type="text" autocapitalize="words" maxlength="255" id="fatherOccupation" name="fathers_occupation" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Occupation" value="{{ old('fathers_occupation', $child->fathers_occupation) }}">
                             <x-education-select name="fathers_education" id="fatherEducation"  class="w-full border-gray-200 rounded-xl p-3 border outline-none" :value="old('fathers_education', $child->fathers_education)" />
                         </div>
                     </div>
@@ -136,9 +132,9 @@
                     <div class="space-y-6">
                         <h3 class="text-lg font-bold text-gray-900">Mother’s Information</h3>
                         <div class="space-y-4">
-                            <input type="text" maxlength="255" id="motherName" name="mothers_name" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Full Name" value="{{ old('mothers_name', $child->mothers_name) }}">
+                            <input type="text" autocapitalize="words" maxlength="255" id="motherName" name="mothers_name" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Full Name" value="{{ old('mothers_name', $child->mothers_name) }}">
                             <input type="number" id="motherAge" name="mothers_age" min="10" max="120" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Age" value="{{ old('mothers_age', $child->mothers_age) }}">
-                            <input type="text" maxlength="255" id="motherOccupation" name="mothers_occupation" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Occupation" value="{{ old('mothers_occupation', $child->mothers_occupation) }}">
+                            <input type="text" autocapitalize="words" maxlength="255" id="motherOccupation" name="mothers_occupation" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Occupation" value="{{ old('mothers_occupation', $child->mothers_occupation) }}">
                             <x-education-select name="mothers_education" id="motherEducation"  class="w-full border-gray-200 rounded-xl p-3 border outline-none" :value="old('mothers_education', $child->mothers_education)" />
                         </div>
                     </div>
@@ -159,10 +155,8 @@
                     <label class="text-sm font-semibold text-gray-700">Update Child Photo Identification</label>
                     <div class="flex items-center space-x-6">
                         <div class="flex-shrink-0">
-                            <div class="w-32 h-32 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 flex items-center justify-center overflow-hidden">
-                                <img id="photoPreview" 
-                                     src="{{ $child->photo_path ? route('children.photo', $child->id) : asset('images/sample-child.jpg') }}"
-                                     class="w-full h-full object-cover">
+                            <div id="photoPreview" class="w-32 h-32 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 flex items-center justify-center overflow-hidden text-4xl">
+                                <x-child-photo :child="$child" />
                             </div>
                         </div>
                         <div class="flex-1">
@@ -188,7 +182,11 @@
         if (file) {
             const reader = new FileReader();
             reader.onload = function(ev) {
-                document.getElementById('photoPreview').src = ev.target.result;
+                const photo = new Image();
+                photo.src = ev.target.result;
+                photo.alt = 'New photo';
+                photo.className = 'w-full h-full object-cover';
+                document.getElementById('photoPreview').replaceChildren(photo);
             };
             reader.readAsDataURL(file);
         }

@@ -25,7 +25,7 @@ class ChildProfileSummary
         'other_notes' => 'Other notes',
     ];
 
-    public function __construct(private EccdExpertSystem $expertSystem) {}
+    public function __construct(private EccdExpertSystem $expertSystem, private EvaluationProgressService $evaluationProgress) {}
 
     public function for(Teacher $teacher, Child $child): array
     {
@@ -34,14 +34,18 @@ class ChildProfileSummary
         // Reuse the loaded child: the relation alone would not find an archived child when computing scores.
         $record?->setRelation('child', $child);
         $evaluations = $record ? $this->evaluations($record) : [];
-        $latest = collect($evaluations)->filter(fn (array $evaluation) => $evaluation['scored_domains'] > 0)->last();
+        // As on the dashboard, a finished evaluation's results stay until the next evaluation is finished too.
+        $scored = collect($evaluations)->where('scored_domains', '>', 0);
+        $latest = $scored->whereNotNull('interpretation_code')->last() ?? $scored->last();
 
         return [
             // 30-day months, as in the official age computation; never earlier than the birth date.
             'age' => $this->expertSystem->computeAge($child->date_of_birth, Carbon::today()->max(Carbon::parse($child->date_of_birth))),
             'record' => $record,
+            // The current evaluation's number, status and completed domains.
+            'current' => $record ? $this->evaluationProgress->currentRounds([$record->id])[$record->id] : null,
             'evaluations' => $evaluations,
-            'evaluations_done' => collect($evaluations)->where('date', '!==', null)->count(),
+            'evaluations_done' => collect($evaluations)->where('completed_domains', count(EccdExpertSystem::DOMAIN_LABELS))->count(),
             'latest' => $latest,
             'skills_to_practice' => $record ? collect($this->expertSystem->skillsToPractice($record))->sum(fn (array $domain) => count($domain['items'])) : 0,
             'observations' => $this->observations($record),
@@ -50,9 +54,15 @@ class ChildProfileSummary
 
     private function evaluations(ProgressRecord $record): array
     {
+        $domainStatuses = $this->evaluationProgress->domainStatuses([$record->id])[$record->id];
         $evaluations = [];
         foreach (self::EVALUATION_LABELS as $number => $label) {
-            $date = $record->getAttribute("evaluation_date_round_{$number}") ?? ($number === 1 ? $record->evaluation_date : null);
+            $statuses = array_count_values(array_column($domainStatuses, $number));
+            // Registering a child already dates the 1st evaluation, so a date only counts once a domain is saved.
+            $tested = ($statuses['Pending'] ?? 0) < count($domainStatuses);
+            $date = $tested
+                ? $record->getAttribute("evaluation_date_round_{$number}") ?? ($number === 1 ? $record->evaluation_date : null)
+                : null;
             $computed = $date ? $this->expertSystem->compute($record, $number) : null;
             $scaled = $computed['scaled_scores'] ?? [];
 
@@ -61,6 +71,7 @@ class ChildProfileSummary
                 'label' => $label,
                 'date' => $date ? Carbon::parse($date) : null,
                 'age' => $computed['age']['label'] ?? null,
+                'completed_domains' => $statuses['Completed'] ?? 0,
                 'scored_domains' => count(array_filter($scaled, fn ($score) => $score !== null)),
                 'standard_score' => $computed['standard_score'] ?? null,
                 'standard_score_label' => $computed['standard_score_label'] ?? null,

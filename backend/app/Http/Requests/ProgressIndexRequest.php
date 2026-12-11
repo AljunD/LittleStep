@@ -6,7 +6,7 @@ use Illuminate\Validation\Rule;
 
 class ProgressIndexRequest extends IndexSearchRequest
 {
-    /** Status filter values => the progress_records.status values they match (the dashboard's record cards link here). */
+    /** Status filter values => the current evaluation's statuses they match (the dashboard's record cards link here). */
     public const STATUSES = [
         'completed' => ['completed'],
         'unfinished' => ['pending', 'in_progress'],

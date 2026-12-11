@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\Capitalized;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +22,13 @@ class Teacher extends Model
         'sex',
         'contact_number',
         'address',
+    ];
+
+    protected $casts = [
+        'first_name' => Capitalized::class.':name',
+        'middle_name' => Capitalized::class.':name',
+        'last_name' => Capitalized::class.':name',
+        'address' => Capitalized::class.':words',
     ];
 
     public function user()

@@ -13,6 +13,7 @@ use App\Support\Search;
 use App\Support\TemporaryPassword;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -46,20 +47,27 @@ class GuardianController extends Controller
         ], FormRules::messages());
     }
 
-    private function guardianRules(bool $required): array
+    private function guardianRules(): array
     {
         return [
-            'first_name' => FormRules::name($required),
+            'first_name' => FormRules::name(),
             'middle_name' => FormRules::name(false),
-            'last_name' => FormRules::name($required),
-            'sex' => [$required ? 'required' : 'nullable', Rule::in(FormRules::SEXES)],
-            'contact_number' => FormRules::contactNumber($required),
-            'relationship_to_child' => FormRules::name($required),
+            'last_name' => FormRules::name(),
+            'sex' => ['required', Rule::in(FormRules::SEXES)],
+            'contact_number' => FormRules::contactNumber(),
+            'relationship_to_child' => FormRules::name(),
+            'relationship_other' => ['required_if:relationship_to_child,'.FormRules::OTHER_RELATIONSHIP, ...FormRules::name(false)],
             'barangay' => ['nullable', 'string', 'max:255'],
             'municipality' => ['nullable', 'string', 'max:255'],
             'province' => ['nullable', 'string', 'max:255'],
             'region' => ['nullable', 'string', 'max:255'],
         ];
+    }
+
+    /** The relationship chosen from the list, or the one typed under "Others". */
+    private function relationship(array $data): string
+    {
+        return $data['relationship_to_child'] === FormRules::OTHER_RELATIONSHIP ? $data['relationship_other'] : $data['relationship_to_child'];
     }
 
     public function index(IndexSearchRequest $request)
@@ -94,7 +102,7 @@ class GuardianController extends Controller
                 'email' => ['required', 'email', 'max:255', 'unique:users,email'],
                 'password' => FormRules::password(false),
             ],
-            $this->guardianRules(true),
+            $this->guardianRules(),
             FormRules::childProfile('child_'),
         ), $this->validationMessages());
 
@@ -124,7 +132,7 @@ class GuardianController extends Controller
                 'sex' => $validated['sex'],
                 'contact_number' => $validated['contact_number'],
                 'address' => FormRules::joinAddress($validated),
-                'relationship_to_child' => $validated['relationship_to_child'],
+                'relationship_to_child' => $this->relationship($validated),
             ]);
 
             $child = $guardian->children()->create([
@@ -204,13 +212,9 @@ class GuardianController extends Controller
     {
         $guardian = $this->currentTeacher($request)->ownedGuardians()->findOrFail($id);
 
-        $parts = $guardian->address ? explode(',', $guardian->address) : [];
-        $guardian->barangay = isset($parts[0]) ? trim($parts[0]) : '';
-        $guardian->municipality = isset($parts[1]) ? trim($parts[1]) : '';
-        $guardian->province = isset($parts[2]) ? trim($parts[2]) : '';
-        $guardian->region = isset($parts[3]) ? trim($parts[3]) : '';
+        $address = FormRules::splitAddress($guardian->address);
 
-        return view('guardians.edit', compact('guardian'));
+        return view('guardians.edit', compact('guardian', 'address'));
     }
 
     public function update(Request $request, $id)
@@ -222,16 +226,22 @@ class GuardianController extends Controller
             $request->merge(['email' => Str::lower(trim((string) $request->input('email')))]);
         }
 
-        $data = $request->validate(array_merge($this->guardianRules(false), [
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($guardian->user_id)],
+        // A field left out of the request keeps its value; one that is sent blank is an error, or is really cleared.
+        $rules = $this->guardianRules();
+        $data = $request->validate([
+            ...array_map(fn (array $fieldRules) => ['sometimes', ...$fieldRules], $rules),
+            'relationship_other' => $rules['relationship_other'],
+            'email' => ['sometimes', 'required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($guardian->user_id)],
             'password' => FormRules::password(false),
-        ]), $this->validationMessages());
+        ], $this->validationMessages());
 
-        $profile = [];
-        foreach (['first_name', 'middle_name', 'last_name', 'sex', 'contact_number', 'relationship_to_child'] as $field) {
-            $profile[$field] = ($data[$field] ?? null) ?? $guardian->{$field};
+        $profile = Arr::only($data, ['first_name', 'middle_name', 'last_name', 'sex', 'contact_number']);
+        if (isset($data['relationship_to_child'])) {
+            $profile['relationship_to_child'] = $this->relationship($data);
         }
-        $profile['address'] = FormRules::joinAddress($data);
+        if (Arr::hasAny($data, FormRules::ADDRESS_FIELDS)) {
+            $profile['address'] = FormRules::joinAddress($data);
+        }
 
         $user = $guardian->user;
         $emailChanged = $user && ! empty($data['email']) && $data['email'] !== $user->email;

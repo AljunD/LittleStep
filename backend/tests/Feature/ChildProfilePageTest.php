@@ -67,11 +67,15 @@ class ChildProfilePageTest extends TestCase
 
         foreach (EccdChecklistItem::inOfficialOrder()->get()->groupBy('domain') as $domainKey => $items) {
             foreach ($items->values() as $index => $item) {
-                $domain = Domain::create(['progress_record_id' => $this->record->id, 'checklist_item_id' => $item->id, 'evaluation_round' => 1, 'status' => 'completed']);
-                $present = $domainKey === 'gross_motor' && $index < $hyphens ? 'hyphen' : 'check';
-                DomainResult::create(['domain_id' => $domain->id, 'present' => $present]);
+                $this->answer($item, 1, $domainKey === 'gross_motor' && $index < $hyphens ? 'hyphen' : 'check');
             }
         }
+    }
+
+    private function answer(EccdChecklistItem $item, int $round, string $present): void
+    {
+        $domain = Domain::create(['progress_record_id' => $this->record->id, 'checklist_item_id' => $item->id, 'evaluation_round' => $round, 'status' => 'completed']);
+        DomainResult::create(['domain_id' => $domain->id, 'present' => $present]);
     }
 
     public function test_the_profile_shows_age_details_and_the_evaluation_overview(): void
@@ -82,7 +86,10 @@ class ChildProfilePageTest extends TestCase
             // 2022-06-15 to 2026-10-19 in 30-day months.
             ->assertSee('4 years, 4 months old')
             ->assertSee('ECCD age band 4.1–5.0')
-            ->assertSee('1 of 3')
+            // Registering the child dated the 1st evaluation, but nothing has been evaluated yet.
+            ->assertSee('0 of 3')
+            ->assertSee('1st Evaluation · Pending')
+            ->assertDontSee('Age at test')
             ->assertSee('2nd child')
             ->assertSee('San Isidro')
             ->assertSee('Region IV-A')
@@ -104,13 +111,68 @@ class ChildProfilePageTest extends TestCase
         $html = $this->actingAs($this->teacherUser)->get(route('children.show', $this->child->id))
             ->assertOk()
             ->assertSee('Domain Results · 1st Evaluation')
-            ->assertSee('7/7 domains')
+            ->assertSee('1st Evaluation · Completed')
+            ->assertSee('7/7 domains completed')
+            ->assertSee('1 of 3')
             ->assertSee($computed['interpretation']['overall'])
             ->getContent();
 
         $this->assertMatchesRegularExpression('/Latest Standard Score<\/p>\s*<p[^>]*>'.$computed['standard_score'].'<\/p>/', $html);
         // One Gross Motor item is marked —, so one skill to practice.
         $this->assertMatchesRegularExpression('/Skills to Practice<\/p>\s*<p[^>]*>1<\/p>/', $html);
+    }
+
+    public function test_a_finished_evaluations_results_stay_until_the_next_one_is_finished_too(): void
+    {
+        $this->scoreFirstEvaluation(hyphens: 1);
+        $this->record->update(['evaluation_date_round_2' => '2026-10-15']);
+        [$grossMotor, $otherDomains] = EccdChecklistItem::all()->partition('domain', 'gross_motor');
+        $grossMotor->each(fn (EccdChecklistItem $item) => $this->answer($item, 2, 'hyphen'));
+        $score = fn (int $round) => preg_quote(app(EccdExpertSystem::class)->compute($this->record->fresh(), $round)['standard_score_label']);
+
+        $html = $this->actingAs($this->teacherUser)->get(route('children.show', $this->child->id))
+            ->assertOk()
+            ->assertSee('2nd Evaluation · In Progress')
+            ->assertSee('1/7 domains completed')
+            ->assertSee('1 of 3')
+            ->assertSee('Domain Results · 1st Evaluation')
+            ->getContent();
+        $this->assertMatchesRegularExpression('/Latest Standard Score<\/p>\s*<p[^>]*>'.$score(1).'<\/p>/', $html);
+
+        $otherDomains->each(fn (EccdChecklistItem $item) => $this->answer($item, 2, 'check'));
+
+        $this->assertNotSame($score(1), $score(2));
+        $html = $this->get(route('children.show', $this->child->id))
+            ->assertSee('2nd Evaluation · Completed')
+            ->assertSee('2 of 3')
+            ->assertSee('Domain Results · 2nd Evaluation')
+            ->getContent();
+        $this->assertMatchesRegularExpression('/Latest Standard Score<\/p>\s*<p[^>]*>'.$score(2).'<\/p>/', $html);
+    }
+
+    public function test_a_child_without_a_photo_shows_their_initials(): void
+    {
+        $pages = [
+            route('children.show', $this->child->id),
+            route('children.edit', $this->child->id),
+            route('guardians.show', $this->child->guardian_id),
+        ];
+        $initials = '/<span class="[^"]*h-full w-full[^"]*" aria-hidden="true">JL<\/span>/';
+        $photo = 'src="'.route('children.photo', $this->child->id).'"';
+
+        foreach ($pages as $page) {
+            $html = $this->actingAs($this->teacherUser)->get($page)->assertOk()->getContent();
+            $this->assertMatchesRegularExpression($initials, $html, $page);
+            $this->assertStringNotContainsString($photo, $html, $page);
+        }
+
+        $this->child->update(['photo_path' => 'photos/children/jordan.jpg']);
+
+        foreach ($pages as $page) {
+            $html = $this->get($page)->assertOk()->getContent();
+            $this->assertStringContainsString($photo, $html, $page);
+            $this->assertDoesNotMatchRegularExpression($initials, $html, $page);
+        }
     }
 
     public function test_observation_notes_are_listed_and_escaped(): void
@@ -123,7 +185,7 @@ class ChildProfilePageTest extends TestCase
 
         $this->actingAs($this->teacherUser)->get(route('children.show', $this->child->id))
             ->assertOk()
-            ->assertSee('Day care center')
+            ->assertSee('Day Care Center')
             ->assertSee('Home environment')
             ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt; Reads with family', false)
             ->assertDontSee('<script>alert(1)</script>', false)

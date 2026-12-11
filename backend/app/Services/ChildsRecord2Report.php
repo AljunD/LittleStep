@@ -3,7 +3,10 @@
 namespace App\Services;
 
 use App\Models\ProgressRecord;
+use App\Support\FormRules;
+use Dompdf\Dompdf;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 class ChildsRecord2Report
 {
@@ -57,7 +60,15 @@ class ChildsRecord2Report
 
     private const STANDARD_COLUMNS = [3 => [121.5, 195.5, 270.6], 4 => [270.6, 345.8, 419.5], 5 => [419.5, 494.4, 568.5]];
 
-    public function __construct(private EccdExpertSystem $expert) {}
+    public function __construct(private EccdExpertSystem $expert, private Dompdf $dompdf) {}
+
+    /** The download's name, such as "ECCD-Checklist-Juan-Dela-Cruz.pdf". Plain letters only, so any device can save it. */
+    public function filename(ProgressRecord $progressRecord): string
+    {
+        $name = trim(preg_replace('/[^A-Za-z0-9]+/', '-', Str::ascii($this->fullName($progressRecord->child))), '-');
+
+        return 'ECCD-Checklist-'.($name === '' ? "Child-{$progressRecord->child_id}" : substr($name, 0, 100)).'.pdf';
+    }
 
     public function build(ProgressRecord $progressRecord): array
     {
@@ -87,7 +98,7 @@ class ChildsRecord2Report
 
             $pages[] = [
                 'template' => resource_path(sprintf('pdf/childs-record-2/page-%02d.jpg', $number)),
-                'items' => $items,
+                'items' => array_map($this->fit(...), $items),
                 'svg' => match ($number) {
                     19 => $this->scaledChartSvg($computed),
                     20 => $this->standardChartSvg($computed),
@@ -152,13 +163,14 @@ class ChildsRecord2Report
             $items[] = $this->text(498, 436, 26, $birth->format('Y'), 7, 'center');
         }
 
-        $parts = array_map('trim', explode(',', (string) $child->address));
-        if (count($parts) === 4) {
+        // Only an address with all four places kept (see FormRules::joinAddress()) fits the form's four columns.
+        if (substr_count((string) $child->address, ',') >= 3) {
+            $parts = array_values(FormRules::splitAddress($child->address));
             foreach ([[140, 88], [228, 90], [318, 80], [398, 124]] as $index => [$left, $width]) {
                 $items[] = $this->text($left, 474, $width, $parts[$index], 7.5, 'center');
             }
         } else {
-            $items[] = $this->text(142, 474, 380, $child->address, 7.5);
+            $items[] = $this->text(142, 474, 380, FormRules::formatAddress($child->address), 7.5);
         }
 
         $boxes = ['right' => [320.8, 516.5], 'left' => [374.3, 516.5], 'both' => [320.8, 535.4], 'not_yet_established' => [374.3, 535.4]];
@@ -265,7 +277,7 @@ class ChildsRecord2Report
             if ($note !== '') {
                 $items[] = [
                     'left' => 82, 'top' => $firstLine - 7.5, 'width' => 451, 'height' => $lines * 16,
-                    'text' => $note, 'size' => 8, 'align' => 'left', 'lineHeight' => 16,
+                    'text' => $note, 'size' => 8, 'align' => 'left', 'lineHeight' => 16, 'ruled' => true,
                 ];
             }
         }
@@ -437,6 +449,69 @@ class ChildsRecord2Report
         );
 
         return 'data:image/svg+xml;base64,'.base64_encode($svg);
+    }
+
+    /** Shrinks text that doesn't fit its box, so nothing is cut off or runs into the next field. */
+    private function fit(array $item): array
+    {
+        if ($item['text'] === '') {
+            return $item;
+        }
+
+        $metrics = $this->dompdf->getFontMetrics();
+        $font = $metrics->getFont('DejaVu Sans', ($item['bold'] ?? false) ? 'bold' : 'normal');
+        // Widths at 1 pt; they grow in proportion to the font size.
+        $width = fn (string $text): float => $metrics->getTextWidth($text, $font, 100) / 100;
+        $lineHeight = $item['lineHeight'] ?? $item['size'] * 1.25;
+
+        if ($item['nowrap'] ?? false) {
+            $size = $item['width'] / $width($item['text']);
+
+            // Keeping the line height keeps the smaller text on the form's line.
+            return $size >= $item['size'] ? $item : ['size' => round($size, 2), 'lineHeight' => $lineHeight] + $item;
+        }
+
+        $paragraphs = array_map(
+            fn (string $line) => array_map($width, preg_split('/\s+/u', $line, -1, PREG_SPLIT_NO_EMPTY)),
+            preg_split('/\R/u', $item['text'])
+        );
+        $space = $width(' ');
+        for ($size = $item['size']; ; $size = round($size - 0.1, 2)) {
+            // On ruled lines, smaller text goes two, three or more to a line, so it still sits on the form's lines.
+            $spacing = ($item['ruled'] ?? false)
+                ? $lineHeight / max(1, floor($lineHeight * 0.8 / $size))
+                : $lineHeight * $size / $item['size'];
+            $height = $spacing * $this->lineCount($paragraphs, $space, $item['width'] * 0.99 / $size);
+            if ($height <= $item['height'] || $size <= 0.5) {
+                break;
+            }
+        }
+
+        // DomPDF multiplies a line height by the font's own height (about 1.28), so that is divided out.
+        return ['size' => $size, 'lineHeight' => round($spacing / ($metrics->getFontHeight($font, 100) / 100), 3)] + $item;
+    }
+
+    /** How many lines the paragraphs' words (given by width) wrap to. */
+    private function lineCount(array $paragraphs, float $space, float $lineWidth): int
+    {
+        $lines = 0;
+        foreach ($paragraphs as $words) {
+            $lines++;
+            $used = 0.0;
+            foreach ($words as $word) {
+                if ($used > 0 && $used + $space + $word > $lineWidth) {
+                    $lines++;
+                    $used = 0.0;
+                }
+                $used += ($used > 0 ? $space : 0) + $word;
+                if ($word > $lineWidth) {
+                    // A word longer than a whole line is broken over several.
+                    $lines += (int) ceil($word / ($lineWidth * 0.9)) - 1;
+                }
+            }
+        }
+
+        return $lines;
     }
 
     private function text(float $left, float $top, float $width, mixed $value, float $size = 8, string $align = 'left'): array

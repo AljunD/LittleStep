@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Class-wide insights for the teacher dashboard, built from the saved scores of each child's latest scored evaluation.
+ * An evaluation with an overall result stays in use until the next one has its own.
  * Only the teacher's own active (not archived) records are included.
  */
 class DashboardInsightsService
@@ -41,7 +42,10 @@ class DashboardInsightsService
         ];
     }
 
-    /** One entry per record: its latest scored round's per-domain scaled scores and overall result. */
+    /**
+     * One entry per record, from its latest round with an overall result (so starting the next evaluation doesn't
+     * blank it out), or its latest scored round while no round has one.
+     */
     private function latestRoundScores(Teacher $teacher): Collection
     {
         $rows = DB::table('domain_scores')
@@ -50,6 +54,7 @@ class DashboardInsightsService
             ->join('progress_records', 'domain_scores.progress_record_id', '=', 'progress_records.id')
             ->join('children', 'progress_records.child_id', '=', 'children.id')
             ->where('progress_records.teacher_id', $teacher->id)
+            ->whereNotNull('domain_scores.scaled_score')
             ->whereNull('domain_scores.deleted_at')
             ->whereNull('domains.deleted_at')
             ->whereNull('progress_records.deleted_at')
@@ -72,7 +77,7 @@ class DashboardInsightsService
             ->get();
 
         return $rows->groupBy('record_id')->map(function (Collection $recordRows) {
-            $round = (int) $recordRows->max('round');
+            $round = (int) ($recordRows->whereNotNull('interpretation_code')->max('round') ?? $recordRows->max('round'));
             $roundRows = $recordRows->where('round', $round);
             $first = $roundRows->first();
             $date = $first->{"evaluation_date_round_{$round}"} ?? ($round === 1 ? $first->evaluation_date : null);

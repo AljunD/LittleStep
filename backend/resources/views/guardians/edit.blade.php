@@ -27,8 +27,8 @@
                     <h2 class="text-lg font-bold text-gray-900 mb-4">User Account</h2>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div class="space-y-2">
-                            <label class="text-sm font-semibold text-gray-700">Email Address</label>
-                            <input type="email" id="guardianEmail" name="email" 
+                            <label for="guardianEmail" class="text-sm font-semibold text-gray-700">Email Address <span class="text-red-500">*</span></label>
+                            <input type="email" id="guardianEmail" name="email" maxlength="255" required 
                                 value="{{ old('email', $guardian->user->email ?? '') }}" 
                                 placeholder="example@email.com" 
                                 class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
@@ -59,20 +59,20 @@
                     <h2 class="text-lg font-bold text-gray-900 mb-4">Guardian Details</h2>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div class="space-y-2">
-                            <label class="text-sm font-semibold text-gray-700">First Name</label>
-                            <input type="text" maxlength="255" id="guardianFirst" name="first_name" value="{{ old('first_name', $guardian->first_name ?? '') }}" 
+                            <label for="guardianFirst" class="text-sm font-semibold text-gray-700">First Name <span class="text-red-500">*</span></label>
+                            <input type="text" autocapitalize="words" maxlength="255" id="guardianFirst" name="first_name" required value="{{ old('first_name', $guardian->first_name ?? '') }}" 
                                 class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
                             @error('first_name') <p class="text-xs font-semibold text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div class="space-y-2">
-                            <label class="text-sm font-semibold text-gray-700">Middle Name</label>
-                            <input type="text" maxlength="255" id="guardianMiddle" name="middle_name" value="{{ old('middle_name', $guardian->middle_name ?? '') }}" 
+                            <label for="guardianMiddle" class="text-sm font-semibold text-gray-700">Middle Name</label>
+                            <input type="text" autocapitalize="words" maxlength="255" id="guardianMiddle" name="middle_name" value="{{ old('middle_name', $guardian->middle_name ?? '') }}" 
                                 class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
                             @error('middle_name') <p class="text-xs font-semibold text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div class="space-y-2">
-                            <label class="text-sm font-semibold text-gray-700">Last Name</label>
-                            <input type="text" maxlength="255" id="guardianLast" name="last_name" value="{{ old('last_name', $guardian->last_name ?? '') }}" 
+                            <label for="guardianLast" class="text-sm font-semibold text-gray-700">Last Name <span class="text-red-500">*</span></label>
+                            <input type="text" autocapitalize="words" maxlength="255" id="guardianLast" name="last_name" required value="{{ old('last_name', $guardian->last_name ?? '') }}" 
                                 class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
                             @error('last_name') <p class="text-xs font-semibold text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
@@ -80,8 +80,8 @@
 
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
                         <div class="space-y-2">
-                            <label class="text-sm font-semibold text-gray-700">Sex</label>
-                            <select id="guardianSex" name="sex"
+                            <label for="guardianSex" class="text-sm font-semibold text-gray-700">Sex <span class="text-red-500">*</span></label>
+                            <select id="guardianSex" name="sex" required
                                     class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border bg-white">
                                 <option value="" disabled>Select sex</option>
                                 <option value="Male" {{ old('sex', $guardian->sex ?? '') == 'Male' ? 'selected' : '' }}>Male</option>
@@ -90,16 +90,17 @@
                             @error('sex') <p class="text-xs font-semibold text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div class="space-y-2">
-                            <label class="text-sm font-semibold text-gray-700">Contact Number</label>
-                            <input type="tel" id="guardianContact" name="contact_number" maxlength="11" data-digits-only pattern="09[0-9]{9}" inputmode="numeric" title="11 digits starting with 09, e.g. 09171234567" value="{{ old('contact_number', $guardian->contact_number ?? '') }}" 
+                            <label for="guardianContact" class="text-sm font-semibold text-gray-700">Contact Number <span class="text-red-500">*</span></label>
+                            <input type="tel" id="guardianContact" name="contact_number" required maxlength="11" data-digits-only pattern="09[0-9]{9}" inputmode="numeric" title="11 digits starting with 09, e.g. 09171234567" value="{{ old('contact_number', $guardian->contact_number ?? '') }}" 
                                 class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
                             @error('contact_number') <p class="text-xs font-semibold text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div class="space-y-2">
-                            <label class="text-sm font-semibold text-gray-700">Relationship to Child</label>
-                            <input type="text" maxlength="255" id="guardianRelation" name="relationship_to_child" value="{{ old('relationship_to_child', $guardian->relationship_to_child ?? '') }}" 
-                                class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
+                            <label for="guardianRelation" class="text-sm font-semibold text-gray-700">Relationship to Child <span class="text-red-500">*</span></label>
+                            <x-relationship-select id="guardianRelation" :value="old('relationship_to_child', $guardian->relationship_to_child)" :other="old('relationship_other')"
+                                                   class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" />
                             @error('relationship_to_child') <p class="text-xs font-semibold text-red-600 mt-1">{{ $message }}</p> @enderror
+                            @error('relationship_other') <p class="text-xs font-semibold text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
                     </div>
                 </div>
@@ -108,23 +109,23 @@
                     <h2 class="text-lg font-bold text-gray-900 mb-4">Guardian Address</h2>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div class="space-y-2">
-                            <label class="text-sm text-gray-600">Barangay</label>
-                            <input type="text" maxlength="255" id="guardianBarangay" name="barangay" value="{{ old('barangay', $guardian->barangay ?? '') }}" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
+                            <label for="guardianBarangay" class="text-sm text-gray-600">Barangay</label>
+                            <input type="text" autocapitalize="words" maxlength="255" id="guardianBarangay" name="barangay" value="{{ old('barangay', $address['barangay']) }}" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
                             @error('barangay') <p class="text-xs font-semibold text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div class="space-y-2">
-                            <label class="text-sm text-gray-600">Municipality/City</label>
-                            <input type="text" maxlength="255" id="guardianMunicipality" name="municipality" value="{{ old('municipality', $guardian->municipality ?? '') }}" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
+                            <label for="guardianMunicipality" class="text-sm text-gray-600">Municipality/City</label>
+                            <input type="text" autocapitalize="words" maxlength="255" id="guardianMunicipality" name="municipality" value="{{ old('municipality', $address['municipality']) }}" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
                             @error('municipality') <p class="text-xs font-semibold text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div class="space-y-2">
-                            <label class="text-sm text-gray-600">Province</label>
-                            <input type="text" maxlength="255" id="guardianProvince" name="province" value="{{ old('province', $guardian->province ?? '') }}" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
+                            <label for="guardianProvince" class="text-sm text-gray-600">Province</label>
+                            <input type="text" autocapitalize="words" maxlength="255" id="guardianProvince" name="province" value="{{ old('province', $address['province']) }}" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
                             @error('province') <p class="text-xs font-semibold text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
                         <div class="space-y-2">
-                            <label class="text-sm text-gray-600">Region</label>
-                            <input type="text" maxlength="255" id="guardianRegion" name="region" value="{{ old('region', $guardian->region ?? '') }}" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
+                            <label for="guardianRegion" class="text-sm text-gray-600">Region</label>
+                            <input type="text" autocapitalize="words" maxlength="255" id="guardianRegion" name="region" value="{{ old('region', $address['region']) }}" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border">
                             @error('region') <p class="text-xs font-semibold text-red-600 mt-1">{{ $message }}</p> @enderror
                         </div>
                     </div>

@@ -53,11 +53,13 @@
                 id="assessment_date"
                 name="assessment_date"
                 value="{{ old('assessment_date', $assessmentDate) }}"
-                min="{{ $child?->date_of_birth }}"
+                min="{{ $earliestDate }}"
+                aria-describedby="assessment_date_hint"
                 max="{{ now()->toDateString() }}"
                 required
                 class="border border-gray-300 rounded px-3 py-2 text-sm focus:ring focus:ring-blue-200"
             >
+            <p id="assessment_date_hint" class="mt-1 text-xs text-gray-500">The day you tested the child. Scores depend on the child's age that day.</p>
             @error('assessment_date')
                 <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
             @enderror
