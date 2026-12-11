@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds a clean Wasmer Edge package from the committed backend and (with --deploy) deploys it.
 #   bash deploy/wasmer/build.sh            # build only, into deploy/wasmer/build
-#   bash deploy/wasmer/build.sh --deploy   # build, then `wasmer deploy`
+#   bash deploy/wasmer/build.sh --deploy   # build, `wasmer deploy`, then finish the deploy on the live app
 # Only committed files are packaged: .env, node_modules and local storage never leave this computer.
 set -euo pipefail
 
@@ -39,37 +39,43 @@ cp -r "$BACKEND/deploy/wasmer/php-config" .
 echo "Package ready in $OUT ($(du -sh . | cut -f1))."
 
 if [ "${1:-}" = "--deploy" ]; then
+    # Wasmer's free plan has no SSH (and Wasmer jobs don't see the app's database, see app.yaml), so the live app
+    # finishes the deploy itself: POST /api/post-deploy runs migrate, db:seed and view:cache (PostDeployController).
+    # It only answers to POST_DEPLOY_TOKEN, a new random value saved as an app secret before each deploy, so the new
+    # version gets it. Each token works once.
+    POST_DEPLOY_TOKEN="$(openssl rand -hex 32)"
+    if [ -n "${GITHUB_ACTIONS:-}" ]; then
+        echo "::add-mask::$POST_DEPLOY_TOKEN"
+    fi
+    "$WASMER" app secrets update --app aljund/littlestep --non-interactive --quiet POST_DEPLOY_TOKEN "$POST_DEPLOY_TOKEN" \
+        || "$WASMER" app secrets create --app aljund/littlestep --non-interactive --quiet POST_DEPLOY_TOKEN "$POST_DEPLOY_TOKEN"
+
     "$WASMER" deploy --non-interactive --publish-package --bump
 
-    # Post-deploy steps on the live app (Wasmer jobs don't see the app's database, see app.yaml).
-    # Each step is safe to repeat; retried because `wasmer ssh` sometimes drops the connection (exit 255).
-    remote() {
-        for attempt in 1 2 3; do
-            MSYS_NO_PATHCONV=1 "$WASMER" ssh -a aljund/littlestep -- "$1" < /dev/null && return 0
-            echo "Retrying ($attempt/3): $1"
-            sleep 10
-        done
-        ssh_debug
-        echo "::error::Post-deploy step failed 3 times over wasmer ssh: $1"
-        return 1
-    }
-
-    # `wasmer ssh` runs ssh with -q, which hides why a connection failed. On GitHub Actions, connect once more
-    # with the same ssh command made verbose (-v) to show the reason. The SSH token in it is masked in the log.
-    ssh_debug() {
-        [ -n "${GITHUB_ACTIONS:-}" ] || return 0
-        local ssh_command token
-        ssh_command="$("$WASMER" ssh -a aljund/littlestep --print 2>/dev/null)" || return 0
-        token="${ssh_command##* }"
-        token="${token%@*}"
-        [ -n "$token" ] || return 0
-        echo "::add-mask::$token"
-        echo "--- Why ssh failed ($(ssh -V 2>&1)):"
-        ${ssh_command/ -q / -v } true < /dev/null 2>&1 | sed "s|$token|***|g" | tail -n 25 || true
-    }
-    remote "mkdir -p /data/storage/app/private /data/storage/framework/cache/data /data/storage/framework/sessions /data/storage/framework/views /data/storage/logs /data/storage/fonts"
-    remote "php /app/artisan migrate --force"
-    remote "php /app/artisan db:seed --force"
-    remote "php /app/artisan view:cache"
-    echo "Deployed: https://littlestep.wasmer.app"
+    # Tried again every 10 seconds, for about 5 minutes, while the old version still answers (404: it doesn't have
+    # this token), while an earlier try is still running the steps (409, e.g. after a proxy timeout) or while the app
+    # can't be reached. A failed step (500) is not tried again.
+    echo "Finishing the deploy on the live app (migrate, db:seed, view:cache)..."
+    RESPONSE="$(mktemp)"
+    trap 'rm -rf "$WEB" "$RESPONSE"' EXIT
+    for try in $(seq 30); do
+        [ "$try" = 1 ] || sleep 10
+        rm -f "$RESPONSE"
+        STATUS="$(curl --silent --show-error --max-time 300 --output "$RESPONSE" --write-out '%{http_code}' \
+            -X POST -H "Accept: application/json" -H "Authorization: Bearer $POST_DEPLOY_TOKEN" \
+            "$APP_URL/api/post-deploy" || true)"
+        case "$STATUS" in
+            000 | 404 | 409 | 429 | 502 | 503 | 504) echo "HTTP $STATUS (try $try of 30)." ;;
+            *) break ;;
+        esac
+    done
+    if [ -f "$RESPONSE" ]; then
+        cat "$RESPONSE"
+        echo
+    fi
+    if [ "$STATUS" != 200 ]; then
+        echo "::error::The new version is live, but finishing the deploy (migrate, db:seed, view:cache) failed (HTTP $STATUS). See the response above; the full error is in the app's logs on wasmer.io."
+        exit 1
+    fi
+    echo "Deployed: $APP_URL"
 fi

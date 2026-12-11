@@ -4,6 +4,10 @@ return [
     // Teachers enter this code to create an account at /auth/register. Empty: open locally, closed in production.
     'teacher_registration_code' => env('TEACHER_REGISTRATION_CODE'),
 
+    // Set by each Wasmer deploy to a new random value (deploy/wasmer/build.sh), so the deploy can run migrate, db:seed
+    // and view:cache on the live app through POST /api/post-deploy. Empty or short: that endpoint answers 404.
+    'post_deploy_token' => env('POST_DEPLOY_TOKEN') ?: null,
+
     'guardian_app_login_url' => env('GUARDIAN_APP_LOGIN_URL', 'littlestep://login'),
 
     // Days to keep System Logs entries before the daily prune removes them. Empty keeps them forever.

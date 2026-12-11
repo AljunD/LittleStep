@@ -3,7 +3,8 @@ owner: aljund
 name: littlestep
 package: .
 
-# Non-secret settings. Secrets (APP_KEY, MAIL_PASSWORD, ...) are added with `wasmer app secrets create`.
+# Non-secret settings. Secrets (APP_KEY, MAIL_PASSWORD, ...) are added with `wasmer app secrets create`;
+# build.sh sets POST_DEPLOY_TOKEN itself before every deploy.
 env:
   APP_NAME: LittleStep
   APP_ENV: production
@@ -34,10 +35,8 @@ volumes:
 capabilities:
   database:
     engine: mysql
-  ssh:
-    enabled: true
 
 # No `jobs:` here on purpose: Wasmer jobs ran against a separate, temporary database and filesystem (not the
-# app's), so migrations never reached the live site. build.sh runs migrate/seed/view:cache over `wasmer ssh`
-# after each deploy instead, which works on the live app (that is why SSH stays enabled; only the account
-# owner can open it).
+# app's), so migrations never reached the live site. No SSH either: Wasmer allows it only on Pro and Enterprise
+# plans. Instead, after each deploy build.sh calls POST /api/post-deploy with that deploy's one-time
+# POST_DEPLOY_TOKEN, and the live app runs migrate, db:seed and view:cache itself.

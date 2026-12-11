@@ -22,7 +22,8 @@ runner = "wasi"
 main-args = ["-t", "/app/public", "-S", "0.0.0.0:8080"]
 env = ["PHPRC=/config/"]
 
-# `php artisan ...`, used by the jobs in app.yaml.
+# `artisan` and `php` aren't used by the deploy (the app finishes it through POST /api/post-deploy, see app.yaml).
+# They are kept for a shell on the live app (`wasmer ssh`), which Wasmer allows only on Pro and Enterprise plans.
 [[command]]
 name = "artisan"
 module = "php/php:php"
@@ -32,7 +33,6 @@ runner = "wasi"
 main-args = ["/app/artisan"]
 env = ["PHPRC=/config/"]
 
-# Plain `php`, used to create the storage folders on the volume.
 [[command]]
 name = "php"
 module = "php/php:php"
