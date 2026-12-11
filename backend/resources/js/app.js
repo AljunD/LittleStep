@@ -1,3 +1,6 @@
+import './photo-field';
+import './session-guard';
+
 // Fields marked data-digits-only (e.g. contact numbers) accept digits only:
 // other typed characters are blocked, and pasted or autofilled text is reduced to its digits.
 document.addEventListener('beforeinput', (event) => {

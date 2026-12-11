@@ -346,6 +346,20 @@ class FormValidationTest extends TestCase
         $this->assertDatabaseHas('guardians', ['id' => $this->guardian->id, 'relationship_to_child' => 'Mother']);
     }
 
+    public function test_every_photo_field_uses_the_one_that_makes_photos_smaller(): void
+    {
+        $this->actingAs($this->teacherUser);
+
+        foreach ([route('guardians.create'), route('guardians.create-child', $this->guardian->id), route('children.edit', $this->child->id)] as $page) {
+            $this->get($page)->assertOk()
+                ->assertSee('data-photo-field', false)
+                ->assertSee('<input type="file" id="photoInput" name="photo" accept="image/*"', false)
+                // A dropdown without its arrow looks like a text box.
+                ->assertDontSee('appearance-none', false);
+        }
+        $this->get(route('guardians.create'))->assertSee('data-photo-review', false);
+    }
+
     public function test_child_update_without_handedness_is_a_validation_error_not_a_crash(): void
     {
         $this->actingAs($this->teacherUser)

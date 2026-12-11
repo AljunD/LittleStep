@@ -83,6 +83,11 @@ Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified', 'teacher'])
     ->name('dashboard');
 
+// Asked by a teacher page that stays open (resources/js/session-guard.js): still signed in, and with which form token?
+Route::get('/session', fn () => response()->json(['token' => csrf_token()])->header('Cache-Control', 'no-store'))
+    ->middleware(['auth', 'verified', 'teacher'])
+    ->name('session.check');
+
 Route::prefix('guardians')->middleware(['auth', 'verified', 'teacher'])->group(function () {
 
     Route::get('/', [GuardianController::class, 'index'])->name('guardians.index');

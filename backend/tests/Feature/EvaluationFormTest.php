@@ -125,6 +125,27 @@ class EvaluationFormTest extends TestCase
         $this->assertSame(['round' => 2, 'status' => 'in_progress', 'completed' => 1], $this->currentEvaluation());
     }
 
+    public function test_only_the_current_evaluation_can_be_marked_and_earlier_marks_are_shown(): void
+    {
+        $this->finishEvaluation(1);
+        [$first, $second] = EccdChecklistItem::ofType('gross_motor')->orderBy('item_number')->get();
+
+        $html = $this->form()->assertOk()->assertSee('1st: ✓')->getContent();
+        foreach ([1 => 0, 2 => 2, 3 => 0] as $round => $choices) {
+            $this->assertSame($choices, substr_count($html, "name=\"results[{$first->id}][{$round}]\""), "Evaluation {$round}");
+        }
+
+        // When the form can't be saved yet, it comes back with its marks.
+        $this->from(route('progress.create', ['child_id' => $this->child->id, 'domain' => 'gross_motor']))->post(route('progress.store'), [
+            'child_id' => $this->child->id, 'domain' => 'gross_motor', 'assessment_date' => '2026-09-15',
+            'results' => [$first->id => [2 => 'hyphen']], 'comments' => [$second->id => 'A comment without an answer.'],
+        ])->assertSessionHasErrors("comments.{$second->id}");
+
+        $html = $this->form()->assertSee('A comment without an answer.')->getContent();
+        $this->assertMatchesRegularExpression('/name="results\\['.$first->id.'\\]\\[2\\]" value="hyphen"[^>]* checked>/', $html);
+        $this->assertDoesNotMatchRegularExpression('/name="results\\['.$first->id.'\\]\\[2\\]" value="check"[^>]* checked>/', $html);
+    }
+
     public function test_an_empty_form_does_not_start_the_next_evaluation(): void
     {
         $this->finishEvaluation(1);

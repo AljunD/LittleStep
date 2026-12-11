@@ -179,6 +179,7 @@ The standard-score table (manual p. 22) lists sums of scaled scores from 29 to 9
   - A sum of scaled scores outside 29–98 has no row in the table. A note gives its "below 37" or "above 138" result and interpretation. The interpretation table's first and last sum ranges are open-ended ("51 and below", "93 and above").
   - The tables are not in the PDF, which stays the official form.
 - **Standard Scores chart:** on the record page, as on the official form and in the PDF, each x goes in the column for the child's age in years at that test (3 years & 1 month, 4 years, 5 years), not one column per evaluation. Two evaluations at the same age sit side by side in that column, with their dates under it.
+- **Evaluation form:** each item has a large ✓ and — button for the evaluation being filled in, with the other evaluations' saved marks beside them. On screens of 1280 px and wider it's a table like the official form. Narrower ones (tablets, phones) show one card per item.
 - **Live preview:** while a teacher marks ✓/— on the evaluation form, `POST /progress/preview` re-scores the page without saving anything.
   - The page shows the domain's answered items, raw score, scaled score and interpretation, the standard score once all 7 domains are scored, and the warnings.
   - The preview goes through `computeFromAnswers()`, the same code that scores saved results, so it always matches what saving produces.
@@ -224,6 +225,7 @@ Form actions (Save/Cancel, wizard steps, Search, Add Guardian) stay visible. Run
 - **`<x-filter-field name label>`:** a select when given `:options` (it submits on change), otherwise an input such as `type="date"`.
 - **`<x-table :columns :paginator empty>`:** the shared table card. Rows go in the slot, and a right-aligned actions column is added unless `:actions="false"`. It shows the `empty` message when there are no rows, and the pagination footer when a paginator is passed.
 - **Pagination:** `AppServiceProvider` sets `pagination.littlestep` as the default view, so every `$paginator->links()` renders the same "Showing 1–10 of 23" summary with numbered pages. Index paginators use `withQueryString()`, so search and filters survive page changes.
+- **`<x-photo-field label child>`:** chooses a child's photo to upload, with a preview (see Forms and validation).
 - **`<x-child-photo child>`:** a child's photo, or their initials (`<x-initials name>`) when they have none. It fills the box it's placed in.
 - **`<x-person name subtitle>`**, **`<x-badge color>`**, **`<x-status-badge status>`** (Pending / In Progress / Completed), **`<x-log-action action>`:** the name cell with initials, and the shared colored badges.
 
@@ -316,8 +318,12 @@ To add a tab, add its route under the `settings` prefix (same `auth`, `verified`
   - Handedness is required.
   - Parents' age must be 10–120, siblings 0–30, birth order 1–31.
   - Parents' education comes from a fixed list (`<x-education-select>`). An older stored value stays selectable when editing.
-  - The photo must be a JPG, PNG or GIF of at most 2 MB, stored under `photos/children`.
+  - The photo must be a JPG, PNG or GIF of at most 2 MB, stored under `photos/children`. `<x-photo-field>` (`resources/js/photo-field.js`) turns the chosen picture into a JPG of at most 1200 px before it's sent, so any phone photo fits. A file the browser can't open as a picture is refused right away.
 - **Browser hints:** inputs carry matching `maxlength`/`min`/`max`/`pattern` attributes, but the server rules are the authority.
+- **Staying signed in:** teachers are signed out after 30 minutes without activity (`SESSION_LIFETIME`), but nothing they typed is lost (`resources/js/session-guard.js`).
+  - Typing, clicking and scrolling count as activity: while a page is being used, it calls `GET /session` (`session.check`) every few minutes.
+  - Before a form is sent from a page left open for 10 minutes or more, it checks first. If the teacher was signed out or the server can't be reached, a dialog (`<x-session-dialog>`) says so and the form stays as it is. After signing in again in another tab, saving works.
+  - Any other form that expired, such as the sign-in page's, goes back with a message instead of a bare "Page Expired" (`bootstrap/app.php`).
 - **Double submits:** the teacher layout blocks double submits of POST forms, so a double-click can't create duplicates.
 - **Progress comments:** a progress comment needs a ✓/— response before it can be saved. This applies on both the create and edit forms.
 - **Evaluation dates:** a new evaluation starts on today's date. (Registering a child also stores that day as the 1st evaluation's date, so it's ignored until something is marked.) An evaluation can't be dated before the one before it, and one with answers can't lose its date.

@@ -26,7 +26,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
 </head>
-<body class="h-screen overflow-hidden bg-[#f8f7f4] font-[Nunito] text-gray-800 antialiased">
+<body data-session-url="{{ route('session.check') }}" class="h-screen overflow-hidden bg-[#f8f7f4] font-[Nunito] text-gray-800 antialiased">
   @php
     $teacherProfile = Auth::user()?->teacher;
     $displayName = trim(($teacherProfile->first_name ?? '').' '.($teacherProfile->last_name ?? '')) ?: (Auth::user()->email ?? '');
@@ -124,6 +124,8 @@
       </main>
     </div>
   </div>
+
+  <x-session-dialog />
 
   <div id="sidebar-overlay" class="fixed inset-0 z-40 hidden bg-black/40 backdrop-blur-sm transition-opacity duration-300 lg:hidden"></div>
 

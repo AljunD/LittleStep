@@ -8,6 +8,8 @@ use App\Models\ProgressRecord;
 use App\Models\Teacher;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Session\TokenMismatchException;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class TeacherPortalLayoutTest extends TestCase
@@ -29,6 +31,60 @@ class TeacherPortalLayoutTest extends TestCase
                 $html
             );
         }
+    }
+
+    public function test_an_open_page_can_check_that_the_teacher_is_still_signed_in(): void
+    {
+        $this->getJson(route('session.check'))->assertUnauthorized();
+
+        /** @var User $guardianUser */
+        $guardianUser = User::factory()->create(['role' => 'guardian']);
+        $this->actingAs($guardianUser)->getJson(route('session.check'))->assertForbidden();
+
+        $teacherUser = $this->teacherUser();
+        $response = $this->actingAs($teacherUser)->getJson(route('session.check'))->assertOk();
+        $this->assertSame(csrf_token(), $response->json('token'));
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+
+        $this->get(route('guardians.create'))
+            ->assertSee('data-session-url="'.route('session.check').'"', false)
+            ->assertSee('<dialog id="session-dialog"', false)
+            ->assertSee('What you typed is still here.');
+    }
+
+    public function test_a_form_sent_from_a_page_left_open_too_long_explains_what_happened(): void
+    {
+        $expired = fn () => throw new TokenMismatchException;
+        Route::post('/expired-form', $expired)->middleware('web');
+        Route::post('/expired-sign-in', $expired)->middleware('web')->name('auth.login.submit');
+        Route::getRoutes()->refreshNameLookups();
+        $form = route('guardians.create');
+
+        // Signed out meanwhile: sign in first.
+        $this->from($form)->post('/expired-form')->assertRedirect(route('login'))->assertSessionHas('error');
+        // The sign-in page itself was left open: stay there, with the email.
+        $this->from(route('login'))->post('/expired-sign-in', ['email' => 'teacher@example.com', 'password' => 'Secret-Password-1'])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasInput('email', 'teacher@example.com')
+            ->assertSessionHas('error', 'This page was open for too long. Please check it and try again.');
+        $this->assertNull(session()->getOldInput('password'));
+        // Signed in again in another tab: back to the form, with what was typed.
+        $this->actingAs($this->teacherUser())->from($form)->post('/expired-form', ['first_name' => 'Maria'])
+            ->assertRedirect($form)->assertSessionHasInput('first_name', 'Maria')->assertSessionHas('error');
+        // Scripts still get the plain answer.
+        $this->postJson('/expired-form')->assertStatus(419);
+    }
+
+    private function teacherUser(): User
+    {
+        /** @var User $user */
+        $user = User::factory()->create(['role' => 'teacher']);
+        Teacher::create([
+            'user_id' => $user->id, 'first_name' => 'Taylor', 'middle_name' => null, 'last_name' => 'Teacher',
+            'sex' => 'Female', 'contact_number' => '09170000000', 'address' => 'Teacher Address',
+        ]);
+
+        return $user;
     }
 
     public function test_dashboard_renders_records_and_marks_the_active_sidebar_link(): void
