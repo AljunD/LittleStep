@@ -353,7 +353,7 @@
             </div>
         </details>
     @empty
-        <p class="text-sm text-gray-500 text-center">No assessment dates are set yet.</p>
+        <p class="text-sm text-gray-500 text-center">This child hasn't been evaluated yet.</p>
     @endforelse
 
     @include('progress.partials.conversion-tables')

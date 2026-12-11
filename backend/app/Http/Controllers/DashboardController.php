@@ -38,14 +38,16 @@ class DashboardController extends Controller
                     ?? ($current['round'] === 1 ? $record->evaluation_date : null),
                 'status' => $current['status'],
                 'completed_domains' => $current['completed'],
+                'finished_round' => $current['finished'],
                 'created_at' => $record->created_at,
                 'updated_at' => $record->updated_at,
             ];
         });
 
         $childrenCount = $records->count();
-        $completedRecordsCount = $records->where('status', 'completed')->count();
-        $unfinishedRecordsCount = $childrenCount - $completedRecordsCount;
+        // A finished evaluation still counts after the next one is started, so a child can be in both.
+        $completedRecordsCount = $records->whereNotNull('finished_round')->count();
+        $unfinishedRecordsCount = $records->where('status', '!=', 'completed')->count();
 
         $urgentAlertRecord = $records->where('status', 'pending')->sortBy('created_at')->first();
         $incompleteTasksQueue = $records->where('status', 'in_progress')->sortByDesc('updated_at')->take(2);

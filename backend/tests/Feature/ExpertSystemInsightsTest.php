@@ -670,6 +670,29 @@ class ExpertSystemInsightsTest extends TestCase
         $this->getJson("/api/v1/guardian/children/{$otherChild->id}/insights")->assertNotFound();
     }
 
+    public function test_the_app_gets_no_evaluation_date_until_something_is_answered(): void
+    {
+        Sanctum::actingAs($this->guardianUser, ['*']);
+        $seen = function () {
+            $dashboard = $this->getJson("/api/v1/guardian/children/{$this->child->id}/dashboard")->assertOk();
+            $domain = $this->getJson("/api/v1/guardian/children/{$this->child->id}/domains/gross_motor")->assertOk();
+            $insights = $this->getJson("/api/v1/guardian/children/{$this->child->id}/insights")->assertOk();
+
+            return [
+                $dashboard->json('progress.latest_round'), $dashboard->json('progress.rounds.1.date'),
+                $domain->json('progress.latest_round'), $domain->json('progress.rounds.1.date'),
+                $insights->json('latest_round'), $insights->json('rounds.*.evaluation_date'),
+            ];
+        };
+
+        // Registering the child already dated the 1st evaluation.
+        $this->assertSame([null, null, null, null, null, []], $seen());
+
+        $this->answer($this->items['gross_motor'][0], 'check');
+
+        $this->assertSame([1, '2026-10-01', 1, '2026-10-01', 1, ['2026-10-01']], $seen());
+    }
+
     public function test_insights_for_a_child_without_a_progress_record_are_empty_not_an_error(): void
     {
         $this->record->forceDelete();

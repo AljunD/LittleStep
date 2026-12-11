@@ -96,7 +96,7 @@ class GuardianController extends Controller
                 : null;
 
             $rounds[$round] = [
-                'date' => $this->roundDate($progressRecord, $round),
+                'date' => $computed['evaluation_date'] ?? null,
                 'completed_domains' => $computed
                     ? count(array_filter($computed['raw_scores'], fn ($score) => $score !== null))
                     : 0,
@@ -144,7 +144,7 @@ class GuardianController extends Controller
             'progress' => [
                 'status' => $progressRecord?->status ?? 'not_started',
                 'evaluation_number' => $progressRecord?->evaluation_number,
-                'latest_round' => $this->latestRound($progressRecord),
+                'latest_round' => $this->latestRound($rounds),
                 'rounds' => $rounds,
                 'recent_activity' => $recentActivity,
             ],
@@ -196,7 +196,7 @@ class GuardianController extends Controller
 
             $scaledScore = $computed['scaled_scores'][$domain] ?? null;
             $rounds[$round] = [
-                'date' => $this->roundDate($progressRecord, $round),
+                'date' => $computed['evaluation_date'] ?? null,
                 'raw_score' => $computed['raw_scores'][$domain] ?? null,
                 'scaled_score' => $scaledScore,
                 'interpretation' => $scaledScore === null ? null : $expert->interpretScaledScore($scaledScore),
@@ -217,7 +217,7 @@ class GuardianController extends Controller
             ],
             'progress' => [
                 'status' => $progressRecord?->status ?? 'not_started',
-                'latest_round' => $this->latestRound($progressRecord),
+                'latest_round' => $this->latestRound($rounds),
                 'last_updated_at' => $this->lastUpdatedByDomain($domainRows)[$domain]?->toIso8601String(),
                 'rounds' => $rounds,
             ],
@@ -235,9 +235,10 @@ class GuardianController extends Controller
         $progressRecord = $this->latestProgressRecord($child);
 
         $rounds = [];
-        foreach (self::ROUNDS as $round) {
-            if ($progressRecord && $this->roundDate($progressRecord, $round) !== null) {
-                $rounds[] = ['round' => $round] + $expert->explainRound($progressRecord, $round);
+        foreach ($progressRecord ? self::ROUNDS : [] as $round) {
+            $explanation = $expert->explainRound($progressRecord, $round);
+            if ($explanation['evaluation_date'] !== null) {
+                $rounds[$round] = ['round' => $round] + $explanation;
             }
         }
 
@@ -248,8 +249,8 @@ class GuardianController extends Controller
                 'middle_name' => $child->middle_name,
                 'last_name' => $child->last_name,
             ],
-            'latest_round' => $this->latestRound($progressRecord),
-            'rounds' => $rounds,
+            'latest_round' => array_key_last($rounds),
+            'rounds' => array_values($rounds),
             'skills_to_practice' => $progressRecord ? (object) $expert->skillsToPractice($progressRecord) : (object) [],
         ]);
     }
@@ -262,22 +263,10 @@ class GuardianController extends Controller
             ->first();
     }
 
-    private function roundDate(?ProgressRecord $progressRecord, int $round): mixed
+    /** The latest evaluation with a test date, or null when the child hasn't been evaluated yet. */
+    private function latestRound(array $rounds): ?int
     {
-        return $progressRecord?->getAttribute("evaluation_date_round_{$round}")
-            ?? ($round === 1 ? $progressRecord?->evaluation_date : null);
-    }
-
-    private function latestRound(?ProgressRecord $progressRecord): ?int
-    {
-        $latestRound = null;
-        foreach (self::ROUNDS as $round) {
-            if ($this->roundDate($progressRecord, $round) !== null) {
-                $latestRound = $round;
-            }
-        }
-
-        return $latestRound;
+        return array_key_last(array_filter($rounds, fn (array $round) => $round['date'] !== null));
     }
 
     private function domainRows(ProgressRecord $progressRecord): Collection

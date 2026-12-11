@@ -8,6 +8,7 @@ use App\Models\Guardian;
 use App\Models\ProgressRecord;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Services\ChildsRecord2Report;
 use App\Services\EccdExpertSystem;
 use App\Services\EvaluationProgressService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -108,6 +109,35 @@ class EvaluationFormTest extends TestCase
         $this->assertSame('2026-09-14', $this->get(route('progress.index'))->viewData('children')->first()->current_round_date);
     }
 
+    public function test_the_day_a_child_was_registered_is_not_shown_as_an_evaluation_date(): void
+    {
+        $page = fn () => $this->get(route('progress.show', $this->record->id))->assertOk();
+        // The texts on the PDF's pages with a date or the child's age at test: 2, 17, 18 and 19.
+        $pdf = fn () => collect(app(ChildsRecord2Report::class)->build($this->record->fresh()))->only([1, 16, 17, 18])
+            ->map(fn (array $page) => array_values(array_filter(array_column($page['items'], 'text'))))->all();
+
+        $page()->assertSee('Not yet tested')->assertSee("This child hasn't been evaluated yet.", false)
+            ->assertDontSee('June 01, 2026')->assertDontSee('06/01/2026')
+            ->assertViewHas('assessmentDates', [1 => null, 2 => null, 3 => null])
+            ->assertViewHas('ageByRound', [1 => null, 2 => null, 3 => null]);
+        $this->assertSame([1 => [], 16 => ['Taylor Teacher'], 17 => [], 18 => []], $pdf());
+
+        // Once something is marked, the day of the test is shown everywhere.
+        $this->evaluate('gross_motor', 1, date: '2026-09-14');
+
+        $page()->assertSee('September 14, 2026')->assertSee('09/14/2026')->assertViewHas('assessmentDates', [1 => '2026-09-14', 2 => null, 3 => null]);
+        $texts = $pdf();
+        $this->assertSame(['2026', '9', '14'], array_slice($texts[1], 0, 3));
+        $this->assertContains('September 14, 2026', $texts[16]);
+        $this->assertContains('09/14/26', $texts[17]);
+        $this->assertSame(['4 yrs 2 mos 13 days'], $texts[18]);
+
+        // Taking every mark out again takes the date away too.
+        $this->evaluate('gross_motor', 1, null);
+        $page()->assertSee('Not yet tested')->assertDontSee('September 14, 2026');
+        $this->assertSame([1 => [], 16 => ['Taylor Teacher'], 17 => [], 18 => []], $pdf());
+    }
+
     public function test_a_finished_domain_can_be_corrected_before_the_others_are_done(): void
     {
         $this->evaluate('gross_motor', 1, 'check');
@@ -116,13 +146,13 @@ class EvaluationFormTest extends TestCase
         $this->evaluate('gross_motor', 1, 'hyphen')->assertSessionHas('success')->assertSessionMissing('error');
 
         $this->assertSame(['hyphen', 'hyphen'], $this->record->domains()->with('results')->get()->flatMap->results->pluck('present')->all());
-        $this->assertSame(['round' => 1, 'status' => 'in_progress', 'completed' => 1], $this->currentEvaluation());
+        $this->assertSame(['round' => 1, 'status' => 'in_progress', 'completed' => 1, 'finished' => null], $this->currentEvaluation());
 
         // Once all 7 are done, the same form moves on to the 2nd evaluation.
         $this->finishEvaluation(1);
         $this->form()->assertSee('Save 2nd Evaluation');
         $this->evaluate('gross_motor', 2)->assertSessionHas('success');
-        $this->assertSame(['round' => 2, 'status' => 'in_progress', 'completed' => 1], $this->currentEvaluation());
+        $this->assertSame(['round' => 2, 'status' => 'in_progress', 'completed' => 1, 'finished' => 1], $this->currentEvaluation());
     }
 
     public function test_only_the_current_evaluation_can_be_marked_and_earlier_marks_are_shown(): void
@@ -152,7 +182,7 @@ class EvaluationFormTest extends TestCase
 
         $this->evaluate('gross_motor', 2, null)->assertSessionHas('error', 'Mark at least one item before saving.');
 
-        $this->assertSame(['round' => 1, 'status' => 'completed', 'completed' => 7], $this->currentEvaluation());
+        $this->assertSame(['round' => 1, 'status' => 'completed', 'completed' => 7, 'finished' => 1], $this->currentEvaluation());
         $this->assertNull($this->record->fresh()->evaluation_date_round_2);
     }
 
@@ -160,11 +190,11 @@ class EvaluationFormTest extends TestCase
     {
         $this->finishEvaluation(1, '2026-09-10');
         $this->evaluate('gross_motor', 2);
-        $this->assertSame(['round' => 2, 'status' => 'in_progress', 'completed' => 1], $this->currentEvaluation());
+        $this->assertSame(['round' => 2, 'status' => 'in_progress', 'completed' => 1, 'finished' => 1], $this->currentEvaluation());
 
         $this->evaluate('gross_motor', 2, null)->assertSessionHas('success', 'All marks of this domain were removed from evaluation 2.');
 
-        $this->assertSame(['round' => 1, 'status' => 'completed', 'completed' => 7], $this->currentEvaluation());
+        $this->assertSame(['round' => 1, 'status' => 'completed', 'completed' => 7, 'finished' => 1], $this->currentEvaluation());
         $this->assertSame(['2026-09-10', null], [$this->record->fresh()->evaluation_date_round_1, $this->record->fresh()->evaluation_date_round_2]);
         // Starting it properly later begins on that day's date.
         Carbon::setTestNow('2026-12-01 09:00:00');

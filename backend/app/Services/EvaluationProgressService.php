@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Domain;
 use App\Models\EccdChecklistItem;
+use App\Models\ProgressRecord;
 
 /**
  * How far each progress record's three evaluations (rounds) are. The Progress pages, the dashboard and the child
@@ -63,11 +64,19 @@ class EvaluationProgressService
         return array_diff(array_column($this->domainStatuses([$recordId])[$recordId], $round), ['Pending']) !== [];
     }
 
+    /** The record's "Date administered". Null until something is marked or noted: registering a child already fills it in. */
+    public function dateAdministered(ProgressRecord $record): ?string
+    {
+        return $record->domainObservation || $this->hasStarted($record->id, 1) ? $record->evaluation_date : null;
+    }
+
     /**
      * Each record's current evaluation: the latest round with anything answered (round 1 when nothing is yet).
+     * "completed" counts its finished domains. "finished" is the latest round with every domain completed, if there is
+     * one; starting the next round doesn't change it.
      *
      * @param  array<int>  $recordIds
-     * @return array<int, array{round: int, status: string, completed: int}> by record id; "completed" counts domains
+     * @return array<int, array{round: int, status: string, completed: int, finished: ?int}> by record id
      */
     public function currentRounds(array $recordIds): array
     {
@@ -92,6 +101,7 @@ class EvaluationProgressService
                     default => 'in_progress',
                 },
                 'completed' => $completed,
+                'finished' => collect([3, 2, 1])->first(fn (int $number) => array_unique(array_column($domains, $number)) === ['Completed']),
             ];
         }, $this->domainStatuses($recordIds));
     }
