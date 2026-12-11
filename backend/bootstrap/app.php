@@ -10,6 +10,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -47,5 +48,22 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->withErrors(['email' => "Too many sign-in attempts. Please try again in {$seconds} seconds."])
                 ->with('login_alert', 'throttled')
                 ->withInput($request->only('email'));
+        });
+
+        // A form sent from a page left open too long, instead of a bare "Page Expired". Teacher pages usually notice
+        // before sending (resources/js/session-guard.js).
+        $exceptions->render(function (HttpException $exception, Request $request) {
+            if ($exception->getStatusCode() !== 419 || $request->expectsJson()) {
+                return null;
+            }
+
+            $guestForms = ['auth.login.submit', 'auth.register.submit', 'auth.password.email', 'auth.password.update'];
+            if (! $request->user() && ! $request->routeIs($guestForms)) {
+                return redirect()->route('login')->with('error', 'You were signed out because there was no activity for a while. Please sign in again.');
+            }
+
+            return back()
+                ->withInput($request->except(['_token', 'current_password', 'password', 'password_confirmation']))
+                ->with('error', 'This page was open for too long. Please check it and try again.');
         });
     })->create();

@@ -51,7 +51,7 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div class="space-y-2">
                             <label class="text-sm font-semibold text-gray-700">Sex <span class="text-red-500">*</span></label>
-                            <select id="childSex" name="sex" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 border outline-none appearance-none bg-white" required>
+                            <select id="childSex" name="sex" class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 border outline-none bg-white" required>
                                 <option value="">Select Sex</option>
                                 <option value="Male" {{ old('sex', $child->sex) == 'Male' ? 'selected' : '' }}>Male</option>
                                 <option value="Female" {{ old('sex', $child->sex) == 'Female' ? 'selected' : '' }}>Female</option>
@@ -88,7 +88,7 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div class="space-y-2">
                             <label class="text-sm font-semibold text-gray-700">Child’s Handedness <span class="text-red-500">*</span></label>
-                            <select id="childHandedness" name="handedness" required class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 border outline-none appearance-none bg-white">
+                            <select id="childHandedness" name="handedness" required class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 border outline-none bg-white">
                                 <option value="right" {{ old('handedness', $child->handedness) == 'right' ? 'selected' : '' }}>Right</option>
                                 <option value="left" {{ old('handedness', $child->handedness) == 'left' ? 'selected' : '' }}>Left</option>
                                 <option value="both" {{ old('handedness', $child->handedness) == 'both' ? 'selected' : '' }}>Both (Ambidextrous)</option>
@@ -151,21 +151,7 @@
                     </div>
                 </div>
 
-                <div class="space-y-4">
-                    <label class="text-sm font-semibold text-gray-700">Update Child Photo Identification</label>
-                    <div class="flex items-center space-x-6">
-                        <div class="flex-shrink-0">
-                            <div id="photoPreview" class="w-32 h-32 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 flex items-center justify-center overflow-hidden text-4xl">
-                                <x-child-photo :child="$child" />
-                            </div>
-                        </div>
-                        <div class="flex-1">
-                            <input type="file" id="photoInput" name="photo" accept="image/*" 
-                                   class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
-                            <p class="mt-2 text-xs text-gray-400">JPG, PNG or GIF. Max size 2MB.</p>
-                        </div>
-                    </div>
-                </div>
+                <x-photo-field label="Update Child Photo Identification" :child="$child" />
 
                 <div class="pt-8 flex flex-wrap justify-end gap-3">
                     <x-button variant="secondary" :href="route('children.index')">Cancel Changes</x-button>
@@ -177,21 +163,6 @@
 </div>
 
 <script nonce="{{ request()->attributes->get('cspNonce') }}">
-    document.getElementById('photoInput').addEventListener('change', function(e) {
-        const file = e.target.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = function(ev) {
-                const photo = new Image();
-                photo.src = ev.target.result;
-                photo.alt = 'New photo';
-                photo.className = 'w-full h-full object-cover';
-                document.getElementById('photoPreview').replaceChildren(photo);
-            };
-            reader.readAsDataURL(file);
-        }
-    });
-
     const yesBox = document.getElementById('childStudyingYes');
     const noBox = document.getElementById('childStudyingNo');
     const schoolField = document.getElementById('schoolNameField');

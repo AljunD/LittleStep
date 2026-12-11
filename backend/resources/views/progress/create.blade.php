@@ -3,7 +3,10 @@
 @section('title', 'Create Evaluation - ' . $domainName)
 
 @section('content')
-<div class="max-w-7xl mx-auto my-10 px-4">
+@php
+    $ordinals = [1 => '1st', 2 => '2nd', 3 => '3rd'];
+@endphp
+<div class="max-w-7xl mx-auto my-10 px-4 xl:px-0">
 
     <x-validation-errors />
 
@@ -101,147 +104,122 @@
             </div>
         @endif
 
-        <div class="bg-white shadow-md border border-gray-300 overflow-hidden rounded-md">
-            <div class="overflow-x-auto">
-                <table class="min-w-full border-collapse">
-                    <thead>
-                        <tr class="bg-gray-200 text-gray-800">
-                            <th colspan="2" class="border border-gray-300 px-4 py-3 text-sm font-bold uppercase text-left">{{ $domainName }}</th>
-                            <th class="border border-gray-300 px-4 py-3 text-sm font-bold uppercase text-left w-1/3">Material / Procedure</th>
-                            <th class="border border-gray-300 px-2 py-3 text-sm font-bold uppercase text-center">Present</th>
-                            <th class="border border-gray-300 px-4 py-3 text-sm font-bold uppercase text-left">Comments</th>
-                        </tr>
-                        <tr class="bg-gray-100 text-[10px] font-bold uppercase text-gray-600 border-b border-gray-300">
-                            <th colspan="3" class="border-r border-gray-300"></th>
-                            <th class="border-r border-gray-300 p-0">
-                                <div class="flex text-center border-b border-gray-300">
-                                    <div class="w-24 border-r border-gray-300 py-1 {{ $currentRound === 1 ? 'bg-blue-100 text-blue-700' : '' }}">
-                                        1st Eval @if(in_array(1, $completedRounds)) <span class="text-green-600">✓</span> @endif
-                                    </div>
-                                    <div class="w-24 border-r border-gray-300 py-1 {{ $currentRound === 2 ? 'bg-blue-100 text-blue-700' : '' }}">
-                                        2nd Eval @if(in_array(2, $completedRounds)) <span class="text-green-600">✓</span> @endif
-                                    </div>
-                                    <div class="w-24 py-1 {{ $currentRound === 3 ? 'bg-blue-100 text-blue-700' : '' }}">
-                                        3rd Eval @if(in_array(3, $completedRounds)) <span class="text-green-600">✓</span> @endif
-                                    </div>
-                                </div>
-                                <div class="flex text-[9px] bg-white">
-                                    <div class="w-12 border-r border-gray-200 py-1 text-green-600">✓</div>
-                                    <div class="w-12 border-r border-gray-300 py-1 text-gray-400">—</div>
-                                    <div class="w-12 border-r border-gray-200 py-1 text-green-600">✓</div>
-                                    <div class="w-12 border-r border-gray-300 py-1 text-gray-400">—</div>
-                                    <div class="w-12 border-r border-gray-200 py-1 text-green-600">✓</div>
-                                    <div class="w-12 py-1 text-gray-400">—</div>
-                                </div>
+        {{-- Laid out like the official form on wide screens. Narrower ones (tablets, phones) show one card per item. --}}
+        <div class="overflow-hidden rounded-md border border-gray-300 bg-white shadow-md">
+            <table class="block w-full border-collapse xl:table xl:table-fixed">
+                <colgroup class="hidden xl:table-column-group">
+                    <col class="w-12">
+                    <col class="w-[18%]">
+                    <col>
+                    @foreach ($ordinals as $round => $ordinal)
+                        <col class="{{ $round === $currentRound ? 'w-32' : 'w-11' }}">
+                    @endforeach
+                    <col class="w-[24%]">
+                </colgroup>
+                <thead class="hidden xl:table-header-group">
+                    <tr class="bg-gray-200 text-sm uppercase text-gray-800">
+                        <th colspan="2" rowspan="2" class="border border-gray-300 px-4 py-3 text-left font-bold">{{ $domainName }}</th>
+                        <th rowspan="2" class="border border-gray-300 px-3 py-3 text-left font-bold">Material / Procedure</th>
+                        <th colspan="3" class="border border-gray-300 px-2 py-3 text-center font-bold">Present</th>
+                        <th rowspan="2" class="border border-gray-300 px-3 py-3 text-left font-bold">Comments</th>
+                    </tr>
+                    <tr class="bg-gray-100 text-[10px] uppercase text-gray-600">
+                        @foreach ($ordinals as $round => $ordinal)
+                            <th class="border border-gray-300 py-1 font-bold {{ $round === $currentRound ? 'bg-blue-100 text-blue-700' : '' }}">
+                                {{ $ordinal }}@if ($round === $currentRound) Evaluation @endif
+                                @if (in_array($round, $completedRounds)) <span class="text-green-600">✓</span> @endif
                             </th>
-                            <th class="bg-gray-50"></th>
-                        </tr>
-                    </thead>
+                        @endforeach
+                    </tr>
+                </thead>
 
-                    <tbody class="text-sm">
-                        @forelse($items as $index => $item)
-                            @php
-                                $saved1 = $savedResults[1][$item->id] ?? null;
-                                $saved2 = $savedResults[2][$item->id] ?? null;
-                                $saved3 = $savedResults[3][$item->id] ?? null;
-
-                                $restoreInput = session()->hasOldInput();
-                                $present1 = $restoreInput && $currentRound === 1 ? old("results.{$item->id}.1") : ($saved1['present'] ?? null);
-                                $present2 = $restoreInput && $currentRound === 2 ? old("results.{$item->id}.2") : ($saved2['present'] ?? null);
-                                $present3 = $restoreInput && $currentRound === 3 ? old("results.{$item->id}.3") : ($saved3['present'] ?? null);
-
-                                $savedComment = $restoreInput
-                                    ? old("comments.{$item->id}", '')
-                                    : ($savedResults[$currentRound][$item->id]['comments'] ?? '');
-                            @endphp
-                            <tr class="hover:bg-gray-50 transition-colors">
-                                <td class="px-2 py-4 text-center font-bold w-10 border border-gray-300">{{ $index + 1 }}.</td>
-                                <td class="px-4 py-4 font-semibold text-gray-800 border border-gray-300">{{ $item->activity }}</td>
-                                <td class="px-4 py-4 italic text-gray-600 border border-gray-300 text-xs">
-                                    {!! nl2br(e($item->materials_and_procedure)) !!}
-                                </td>
-                                <td class="p-0 border border-gray-300 bg-white">
-                                    <div class="flex h-full min-h-[80px]">
-
-                                        <div class="w-12 border-r border-gray-200 flex items-center justify-center {{ $currentRound !== 1 ? 'bg-gray-100 opacity-50' : '' }}">
-                                            <input type="checkbox" name="results[{{ $item->id }}][1]" value="check"
-                                                   class="score-check" data-eval="1"
-                                                   {{ $currentRound !== 1 ? 'disabled' : '' }}
-                                                   {{ $present1 === 'check' ? 'checked' : '' }}>
-                                        </div>
-                                        <div class="w-12 border-r border-gray-300 flex items-center justify-center {{ $currentRound !== 1 ? 'bg-gray-100 opacity-50' : 'bg-gray-50' }}">
-                                            <input type="checkbox" name="results[{{ $item->id }}][1]" value="hyphen"
-                                                   class="score-hyphen" data-eval="1"
-                                                   {{ $currentRound !== 1 ? 'disabled' : '' }}
-                                                   {{ $present1 === 'hyphen' ? 'checked' : '' }}>
-                                        </div>
-
-                                        <div class="w-12 border-r border-gray-200 flex items-center justify-center {{ $currentRound !== 2 ? 'bg-gray-100 opacity-50' : '' }}">
-                                            <input type="checkbox" name="results[{{ $item->id }}][2]" value="check"
-                                                   class="score-check" data-eval="2"
-                                                   {{ $currentRound !== 2 ? 'disabled' : '' }}
-                                                   {{ $present2 === 'check' ? 'checked' : '' }}>
-                                        </div>
-                                        <div class="w-12 border-r border-gray-300 flex items-center justify-center {{ $currentRound !== 2 ? 'bg-gray-100 opacity-50' : 'bg-gray-50' }}">
-                                            <input type="checkbox" name="results[{{ $item->id }}][2]" value="hyphen"
-                                                   class="score-hyphen" data-eval="2"
-                                                   {{ $currentRound !== 2 ? 'disabled' : '' }}
-                                                   {{ $present2 === 'hyphen' ? 'checked' : '' }}>
-                                        </div>
-
-                                        <div class="w-12 border-r border-gray-200 flex items-center justify-center {{ $currentRound !== 3 ? 'bg-gray-100 opacity-50' : '' }}">
-                                            <input type="checkbox" name="results[{{ $item->id }}][3]" value="check"
-                                                   class="score-check" data-eval="3"
-                                                   {{ $currentRound !== 3 ? 'disabled' : '' }}
-                                                   {{ $present3 === 'check' ? 'checked' : '' }}>
-                                        </div>
-                                        <div class="w-12 flex items-center justify-center {{ $currentRound !== 3 ? 'bg-gray-100 opacity-50' : 'bg-gray-50' }}">
-                                            <input type="checkbox" name="results[{{ $item->id }}][3]" value="hyphen"
-                                                   class="score-hyphen" data-eval="3"
-                                                   {{ $currentRound !== 3 ? 'disabled' : '' }}
-                                                   {{ $present3 === 'hyphen' ? 'checked' : '' }}>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td class="px-4 py-4 border border-gray-300">
-                                    <textarea name="comments[{{ $item->id }}]" maxlength="5000"
-                                              class="w-full h-20 border border-gray-300 rounded px-2 py-1 text-sm focus:ring focus:ring-blue-200 resize-none"
-                                              placeholder="Add observations..."
-                                              {{ $currentRound > 3 ? 'disabled' : '' }}>{{ $savedComment }}</textarea>
-                                    @error("comments.{$item->id}")
-                                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-                                    @enderror
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="5" class="px-6 py-10 text-center text-gray-500">
-                                    No checklist items found. Run the seeder first.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-
-                    <tfoot>
-                        <tr class="bg-gray-100 font-bold text-gray-800">
-                            <td colspan="2" class="border border-gray-300"></td>
-                            <td class="px-6 py-4 text-right uppercase tracking-widest text-sm border border-gray-300">Total Score</td>
-                            <td class="p-0 border border-gray-300">
-                                <div class="flex h-full text-center text-lg">
-                                    <div class="w-24 border-r border-gray-300 py-3" id="totalEval1">0</div>
-                                    <div class="w-24 border-r border-gray-300 py-3" id="totalEval2">0</div>
-                                    <div class="w-24 py-3" id="totalEval3">0</div>
-                                </div>
+                <tbody class="block text-sm xl:table-row-group">
+                    @forelse($items as $index => $item)
+                        @php
+                            $restoreInput = session()->hasOldInput();
+                            $present = $restoreInput
+                                ? old("results.{$item->id}.{$currentRound}")
+                                : ($savedResults[$currentRound][$item->id]['present'] ?? null);
+                            $savedComment = $restoreInput
+                                ? old("comments.{$item->id}", '')
+                                : ($savedResults[$currentRound][$item->id]['comments'] ?? '');
+                            // The other evaluations' saved marks, which can't be changed here.
+                            $savedMarks = collect($ordinals)->map(fn ($ordinal, $round) => match ($savedResults[$round][$item->id]['present'] ?? null) {
+                                'check' => '✓',
+                                'hyphen' => '—',
+                                default => '',
+                            })->except($currentRound);
+                        @endphp
+                        <tr class="grid grid-cols-[1.5rem_1fr] gap-x-2 gap-y-3 border-b border-gray-300 p-4 transition-colors hover:bg-gray-50 xl:table-row xl:p-0">
+                            <td class="font-bold xl:border xl:border-gray-300 xl:p-2 xl:text-center">{{ $index + 1 }}.</td>
+                            <td class="font-semibold text-gray-800 xl:border xl:border-gray-300 xl:p-3">
+                                {{ $item->activity }}
+                                @if ($savedMarks->filter()->isNotEmpty())
+                                    <span class="mt-1 block text-xs font-normal text-gray-500 xl:hidden">
+                                        {{ $savedMarks->filter()->map(fn ($mark, $round) => $ordinals[$round].': '.$mark)->implode(' · ') }}
+                                    </span>
+                                @endif
                             </td>
-                            <td class="border border-gray-300"></td>
+                            <td class="col-span-2 text-xs italic text-gray-600 xl:border xl:border-gray-300 xl:p-3">
+                                {!! nl2br(e($item->materials_and_procedure)) !!}
+                            </td>
+                            @foreach ($ordinals as $round => $ordinal)
+                                @if ($round === $currentRound)
+                                    <td class="col-span-2 xl:border xl:border-gray-300 xl:p-1.5">
+                                        <div class="flex gap-1.5">
+                                            @foreach ([
+                                                'check' => ['✓', 'Present', 'score-check', 'peer-checked:border-emerald-600 peer-checked:bg-emerald-600'],
+                                                'hyphen' => ['—', 'Not present', 'score-hyphen', 'peer-checked:border-slate-600 peer-checked:bg-slate-600'],
+                                            ] as $value => [$mark, $meaning, $scoreClass, $checkedClass])
+                                                <label class="relative flex-1 cursor-pointer" title="{{ $meaning }}">
+                                                    <input type="checkbox" name="results[{{ $item->id }}][{{ $round }}]" value="{{ $value }}"
+                                                           class="{{ $scoreClass }} peer sr-only" aria-label="Item {{ $index + 1 }}: {{ $meaning }}" @checked($present === $value)>
+                                                    <span aria-hidden="true" class="flex h-14 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white text-lg font-bold text-gray-500 transition hover:border-blue-400 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 peer-checked:text-[#fff] {{ $checkedClass }}">
+                                                        {{ $mark }} <span class="text-sm xl:hidden">{{ $meaning }}</span>
+                                                    </span>
+                                                </label>
+                                            @endforeach
+                                        </div>
+                                    </td>
+                                @else
+                                    <td class="hidden border border-gray-300 bg-gray-100 text-center font-bold text-gray-500 xl:table-cell">{{ $savedMarks[$round] }}</td>
+                                @endif
+                            @endforeach
+                            <td class="col-span-2 xl:border xl:border-gray-300 xl:p-2">
+                                <textarea name="comments[{{ $item->id }}]" maxlength="5000" rows="3" aria-label="Item {{ $index + 1 }}: comment"
+                                          class="block w-full resize-y rounded border border-gray-300 px-2 py-1 text-sm focus:ring focus:ring-blue-200"
+                                          placeholder="Add observations...">{{ $savedComment }}</textarea>
+                                @error("comments.{$item->id}")
+                                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                                @enderror
+                            </td>
                         </tr>
-                    </tfoot>
-                </table>
-            </div>
+                    @empty
+                        <tr class="block xl:table-row">
+                            <td colspan="7" class="block px-6 py-10 text-center text-gray-500 xl:table-cell">
+                                No checklist items found. Run the seeder first.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+
+                {{-- Cards show the raw score in the live preview instead. --}}
+                <tfoot class="hidden xl:table-footer-group">
+                    <tr class="bg-gray-100 font-bold text-gray-800">
+                        <td colspan="3" class="border border-gray-300 px-4 py-4 text-right text-sm uppercase tracking-widest">Total Score</td>
+                        @foreach ($ordinals as $round => $ordinal)
+                            <td @if ($round === $currentRound) id="totalScore" @endif class="border border-gray-300 py-3 text-center text-lg">
+                                {{ $round < $currentRound ? collect($savedResults[$round])->where('present', 'check')->count() : '' }}
+                            </td>
+                        @endforeach
+                        <td class="border border-gray-300"></td>
+                    </tr>
+                </tfoot>
+            </table>
         </div>
 
-        <div class="flex justify-between items-center mt-10">
-            <p class="text-[10px] italic text-gray-500">
+        <div class="mt-10 flex flex-wrap items-center justify-between gap-4">
+            <p class="text-xs italic text-gray-500">
                 Only the current evaluation is editable. Previous evaluations show the saved answers (read-only).
             </p>
             <div class="flex flex-wrap gap-3">
@@ -255,25 +233,20 @@
 </div>
 
 <script nonce="{{ request()->attributes->get('cspNonce') }}">
-    function updateScores() {
-        document.getElementById('totalEval1').textContent = document.querySelectorAll('.score-check[data-eval="1"]:checked').length;
-        document.getElementById('totalEval2').textContent = document.querySelectorAll('.score-check[data-eval="2"]:checked').length;
-        document.getElementById('totalEval3').textContent = document.querySelectorAll('.score-check[data-eval="3"]:checked').length;
-    }
+    const updateScore = () => {
+        document.getElementById('totalScore').textContent = document.querySelectorAll('.score-check:checked').length;
+    };
 
-    document.querySelectorAll('.score-check, .score-hyphen').forEach(cb => {
-        cb.addEventListener('change', function () {
-            if (this.disabled) return;
-            const evalNum = this.dataset.eval;
-            const row = this.closest('tr');
-            row.querySelectorAll(`[data-eval="${evalNum}"]`).forEach(other => {
-                if (other !== this) other.checked = false;
+    document.querySelectorAll('.score-check, .score-hyphen').forEach(box => {
+        box.addEventListener('change', () => {
+            box.closest('tr').querySelectorAll('.score-check, .score-hyphen').forEach(other => {
+                if (other !== box) other.checked = false;
             });
-            updateScores();
+            updateScore();
         });
     });
 
-    document.addEventListener('DOMContentLoaded', updateScores);
+    updateScore();
 
     (() => {
         const panel = document.getElementById('live-preview');
@@ -317,7 +290,9 @@
                     const data = await response.json();
 
                     if (!response.ok) {
-                        setText('preview-status', data.message ?? 'Preview unavailable.');
+                        setText('preview-status', [401, 419].includes(response.status)
+                            ? 'You were signed out. Your marks are still here.'
+                            : data.message ?? 'Preview unavailable.');
                         return;
                     }
 

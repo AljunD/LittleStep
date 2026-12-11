@@ -299,22 +299,7 @@
                         </div>
                     </div>
 
-                    <div class="space-y-4">
-                        <label class="text-sm font-semibold text-gray-700 block">Child Photo Identification</label>
-                        <div class="flex items-center space-x-6">
-                            <div class="flex-shrink-0">
-                                <div class="w-28 h-28 md:w-32 md:h-32 rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 flex items-center justify-center overflow-hidden">
-                                    <img id="photoPreview" src="" alt="Child photo preview" class="hidden w-full h-full object-cover">
-                                    <span id="photoPlaceholder" class="text-xs text-gray-400 text-center px-2">No photo selected</span>
-                                </div>
-                            </div>
-                            <div class="flex-1">
-                                <input type="file" id="photoInput" name="photo" accept="image/*" class="block w-full text-xs md:text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
-                                <p class="mt-2 text-xs text-gray-400">JPG, PNG or GIF. Max size 2MB.</p>
-                                @error('photo') <p class="text-xs text-red-500 mt-1">{{ $message }}</p> @enderror
-                            </div>
-                        </div>
-                    </div>
+                    <x-photo-field label="Child Photo Identification" />
 
                     <div class="pt-8 flex justify-between items-center">
                         <x-button variant="secondary" icon="back" id="back2">Go Back</x-button>
@@ -369,7 +354,7 @@
                             <h3 class="text-xs font-bold uppercase tracking-widest text-gray-400">Child Profile</h3>
 
                             <div class="flex flex-col md:flex-row gap-6">
-                                <img id="reviewPhoto" src="" alt="Preview" class="hidden w-28 h-28 rounded-xl object-cover border-2 border-white shadow-sm bg-gray-200 flex-shrink-0">
+                                <img data-photo-review src="" alt="Preview" class="hidden w-28 h-28 rounded-xl object-cover border-2 border-white shadow-sm bg-gray-200 flex-shrink-0">
                                 <div class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-4">
                                     <div class="col-span-1 md:col-span-2">
                                         <p class="text-xs text-gray-500 uppercase">Full Name</p>
@@ -497,35 +482,11 @@ document.addEventListener('DOMContentLoaded', () => {
             firstInvalid.reportValidity();
             return;
         }
-        if (confirm("Are you sure you want to confirm and save this record?")) {
-            saveBtn.disabled = true;
-            saveBtn.textContent = 'Saving...';
-            form.requestSubmit();
-        }
+        if (confirm("Are you sure you want to confirm and save this record?")) form.requestSubmit();
     });
-
-    const photoInput = document.getElementById('photoInput');
-    const photoPreview = document.getElementById('photoPreview');
-    const reviewPhoto = document.getElementById('reviewPhoto');
-    const photoPlaceholder = document.getElementById('photoPlaceholder');
-
-    photoInput?.addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                if (photoPreview) {
-                    photoPreview.src = ev.target.result;
-                    photoPreview.classList.remove('hidden');
-                }
-                if (reviewPhoto) {
-                    reviewPhoto.src = ev.target.result;
-                    reviewPhoto.classList.remove('hidden');
-                }
-                if (photoPlaceholder) photoPlaceholder.classList.add('hidden');
-            };
-            reader.readAsDataURL(file);
-        }
+    form.addEventListener('submit', () => {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
     });
 
     const yesBox = document.getElementById('childStudyingYes');

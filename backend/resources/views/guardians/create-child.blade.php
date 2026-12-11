@@ -54,7 +54,7 @@
                         <div class="space-y-2">
                             <label class="text-sm font-semibold text-gray-700">Sex <span class="text-red-500">*</span></label>
                             <select name="sex" id="childSex" required
-                                    class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 border outline-none appearance-none bg-white">
+                                    class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 border outline-none bg-white">
                                 <option value="" disabled {{ old('sex') ? '' : 'selected' }}>Select sex</option>
                                 <option value="Male" {{ old('sex') == 'Male' ? 'selected' : '' }}>Male</option>
                                 <option value="Female" {{ old('sex') == 'Female' ? 'selected' : '' }}>Female</option>
@@ -97,7 +97,7 @@
                         <div class="space-y-2">
                             <label class="text-sm font-semibold text-gray-700">Child’s Handedness <span class="text-red-500">*</span></label>
                             <select name="handedness" id="childHandedness" required
-                                    class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 border outline-none appearance-none bg-white">
+                                    class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 border outline-none bg-white">
                                 <option value="right" {{ old('handedness') == 'right' ? 'selected' : '' }}>Right</option>
                                 <option value="left" {{ old('handedness') == 'left' ? 'selected' : '' }}>Left</option>
                                 <option value="both" {{ old('handedness') == 'both' ? 'selected' : '' }}>Both</option>
@@ -162,21 +162,7 @@
                     </div>
                 </div>
 
-                <div class="space-y-4">
-                    <label class="text-sm font-semibold text-gray-700">Child Photo Identification</label>
-                    <div class="flex items-center space-x-6">
-                        <div class="flex-shrink-0">
-                            <div class="w-32 h-32 rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 flex items-center justify-center overflow-hidden">
-                                <img id="photoPreview" src="" class="hidden w-full h-full object-cover">
-                            </div>
-                        </div>
-                        <div class="flex-1">
-                            <input type="file" name="photo" id="photoInput" accept="image/*" 
-                                   class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer">
-                            <p class="mt-2 text-xs text-gray-400">JPG, PNG or GIF. Max size 2MB.</p>
-                        </div>
-                    </div>
-                </div>
+                <x-photo-field label="Child Photo Identification" />
 
                 <div class="pt-8 flex flex-wrap justify-end gap-3">
                     <x-button variant="secondary" :href="route('guardians.index')">Cancel</x-button>
@@ -188,18 +174,6 @@
 </div>
 
 <script nonce="{{ request()->attributes->get('cspNonce') }}">
-    document.getElementById('photoInput')?.addEventListener('change', function(e) {
-        const file = e.target.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = function(ev) {
-                document.getElementById('photoPreview').src = ev.target.result;
-                document.getElementById('photoPreview').classList.remove('hidden');
-            };
-            reader.readAsDataURL(file);
-        }
-    });
-
     const yesBox = document.getElementById('childStudyingYes');
     const noBox = document.getElementById('childStudyingNo');
     const schoolField = document.getElementById('schoolNameField');
