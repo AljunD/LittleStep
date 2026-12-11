@@ -2,7 +2,13 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\GuardianController;
+use App\Http\Controllers\PostDeployController;
 use Illuminate\Support\Facades\Route;
+
+// Called by deploy/wasmer/build.sh once a Wasmer deploy is live, with that deploy's one-time POST_DEPLOY_TOKEN.
+// No rate limit: it would need the cache table, which a brand-new database only gets from this call's migration,
+// and a 64-character random token can't be guessed anyway.
+Route::post('/post-deploy', PostDeployController::class)->name('post-deploy');
 
 Route::prefix('/v1')->group(function () {
     Route::post('/guardian/login', [AuthController::class, 'login'])->middleware('throttle:5,1');

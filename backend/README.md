@@ -91,10 +91,10 @@ After setup, set `MAIL_*`, `TEACHER_REGISTRATION_CODE` and the `PRIVACY_*` value
 
 The live teacher portal runs at **https://littlestep.wasmer.app** on Wasmer Edge's free plan. The config is in `deploy/wasmer/`:
 - **`wasmer.toml`:** PHP 8.3 and its built-in web server on port 8080.
-- **`app.yaml`:** a MySQL database, a `/data` volume holding Laravel's `storage/` (`LARAVEL_STORAGE_PATH`), and SSH.
+- **`app.yaml`:** a MySQL database and a `/data` volume holding Laravel's `storage/` (`LARAVEL_STORAGE_PATH`). No SSH: Wasmer allows it only on its Pro and Enterprise plans.
 - **`php-config/php.ini`:** PHP settings.
 
-Secrets (`APP_KEY`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `TEACHER_REGISTRATION_CODE`) are set with `wasmer app secrets create --app aljund/littlestep NAME VALUE`, never in files. Without `TEACHER_REGISTRATION_CODE`, the live site doesn't accept new teacher accounts.
+Secrets (`APP_KEY`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `TEACHER_REGISTRATION_CODE`) are set with `wasmer app secrets create --app aljund/littlestep NAME VALUE`, never in files. Without `TEACHER_REGISTRATION_CODE`, the live site doesn't accept new teacher accounts. One more secret, `POST_DEPLOY_TOKEN`, is set by every deploy itself; don't set it by hand.
 
 To see or change a secret, such as the live registration code, open the app on wasmer.io → **Settings → Environment Vars** (called Secrets in some versions). The eye button shows a value, and **Edit** → **Save and Redeploy** changes it. Or use the CLI:
 
@@ -106,9 +106,10 @@ wasmer app secrets delete --app aljund/littlestep TEACHER_REGISTRATION_CODE     
 
 The live site uses a changed secret only after the next deploy. After a CLI change, run Actions → Test and deploy → Run workflow.
 
-- **Automatic deploys:** `.github/workflows/deploy.yml` runs the tests on PHP 8.3 for every pull request and push. After a push or merge to `main`, it deploys only if the tests pass. It needs the repository secret `WASMER_TOKEN` (from wasmer.io → Settings → Access tokens). You can also start it by hand under Actions → Test and deploy → Run workflow. The deploy job runs on `ubuntu-24.04`, not `ubuntu-latest`. Since `ubuntu-latest` became Ubuntu 26.04 (November 2026), its `wasmer ssh` steps failed with exit status 255. If a step after the deploy fails three times, the log shows ssh's own error message (the SSH token is masked), and an error annotation names the step.
-- **Manual deploys:** run `bash deploy/wasmer/build.sh --deploy`, which needs `wasmer login`.
-- **What a deploy does:** it packages only committed files, so `.env` never leaves your computer. It also builds the guardian **web app** from `mobile/` (`expo export --platform web`, API URL = `APP_URL` from `app.yaml`) into `public/app`, so iPhone users can open **https://littlestep.wasmer.app/app** in Safari and add it to their home screen. PHP serves those files directly, on the same origin as the API. Then it runs `migrate --force`, `db:seed --force` and `view:cache` on the live app over `wasmer ssh`. Wasmer's own post-deployment jobs aren't used, because they ran against a separate, temporary database.
+- **Automatic deploys:** `.github/workflows/deploy.yml` runs the tests on PHP 8.3 for every pull request and push. After a push or merge to `main`, it deploys only if the tests pass. It needs the repository secret `WASMER_TOKEN` (from wasmer.io → Settings → Access tokens). You can also start it by hand under Actions → Test and deploy → Run workflow.
+- **Manual deploys:** run `bash deploy/wasmer/build.sh --deploy`, which needs `wasmer login`, `openssl` and `curl` (Git Bash has both).
+- **What a deploy does:** it packages only committed files, so `.env` never leaves your computer. It also builds the guardian **web app** from `mobile/` (`expo export --platform web`, API URL = `APP_URL` from `app.yaml`) into `public/app`, so iPhone users can open **https://littlestep.wasmer.app/app** in Safari and add it to their home screen. PHP serves those files directly, on the same origin as the API.
+- **Finishing a deploy:** the live app still needs `migrate --force`, `db:seed --force` and `view:cache`. The free plan has no SSH, and Wasmer's own post-deployment jobs ran against a separate, temporary database. So before deploying, `build.sh` saves a new random `POST_DEPLOY_TOKEN` as an app secret (`openssl rand -hex 32`). Once the new version is live, it sends `POST /api/post-deploy` with that token, and the app runs the three commands itself (`PostDeployController`), even on a brand-new database. Without the right token the address answers 404. Each token works once: a second call only reports that the work is done, and a call while an earlier one is still running gets 409. `build.sh` tries again every 10 seconds, for about 5 minutes, while the old version still answers (404) or an earlier try is still running (409). The response lists each command's output. A failed command isn't tried again: the response names it and the error type, never the error message, because the GitHub log is public (the full error is in the app's logs on wasmer.io), and the deploy fails with an error saying the new version is live but unfinished.
 - **Data:** only code is deployed. The live database and photos are separate from any local Laragon data.
 
 ## Testing and formatting
