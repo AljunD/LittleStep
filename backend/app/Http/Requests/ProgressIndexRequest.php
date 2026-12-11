@@ -6,12 +6,7 @@ use Illuminate\Validation\Rule;
 
 class ProgressIndexRequest extends IndexSearchRequest
 {
-    /** Status filter values => the current evaluation's statuses they match (the dashboard's record cards link here). */
-    public const STATUSES = [
-        'completed' => ['completed'],
-        'unfinished' => ['pending', 'in_progress'],
-    ];
-
+    /** Status filter values (the dashboard's record cards link here). */
     public const STATUS_LABELS = [
         'completed' => 'Completed',
         'unfinished' => 'Unfinished',
@@ -20,13 +15,12 @@ class ProgressIndexRequest extends IndexSearchRequest
     public function rules(): array
     {
         return parent::rules() + [
-            'status' => ['nullable', Rule::in(array_keys(self::STATUSES))],
+            'status' => ['nullable', Rule::in(array_keys(self::STATUS_LABELS))],
         ];
     }
 
-    /** @return list<string>|null */
-    public function recordStatuses(): ?array
+    public function recordStatus(): ?string
     {
-        return self::STATUSES[$this->validated('status')] ?? null;
+        return $this->validated('status');
     }
 }

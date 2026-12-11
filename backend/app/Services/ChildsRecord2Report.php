@@ -60,7 +60,7 @@ class ChildsRecord2Report
 
     private const STANDARD_COLUMNS = [3 => [121.5, 195.5, 270.6], 4 => [270.6, 345.8, 419.5], 5 => [419.5, 494.4, 568.5]];
 
-    public function __construct(private EccdExpertSystem $expert, private Dompdf $dompdf) {}
+    public function __construct(private EccdExpertSystem $expert, private EvaluationProgressService $evaluationProgress, private Dompdf $dompdf) {}
 
     /** The download's name, such as "ECCD-Checklist-Juan-Dela-Cruz.pdf". Plain letters only, so any device can save it. */
     public function filename(ProgressRecord $progressRecord): string
@@ -259,9 +259,10 @@ class ChildsRecord2Report
     private function notesPage(ProgressRecord $progressRecord, string $examiner): array
     {
         $observation = $progressRecord->domainObservation;
+        $administered = $this->evaluationProgress->dateAdministered($progressRecord);
         $items = [
             $this->text(162, 52, 210, $examiner, 8),
-            $this->text(165.5, 64, 208, $progressRecord->evaluation_date ? Carbon::parse($progressRecord->evaluation_date)->format('F j, Y') : null, 8),
+            $this->text(165.5, 64, 208, $administered ? Carbon::parse($administered)->format('F j, Y') : null, 8),
             $this->text(171.8, 76, 150, $observation?->place_administered, 8),
         ];
 

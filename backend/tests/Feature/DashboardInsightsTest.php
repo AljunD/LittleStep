@@ -120,26 +120,38 @@ class DashboardInsightsTest extends TestCase
         $this->assertStringNotContainsString('Dana', $card);
     }
 
-    public function test_the_record_cards_count_by_current_evaluation_and_match_the_lists_they_open(): void
+    public function test_the_record_cards_count_finished_evaluations_and_match_the_lists_they_open(): void
     {
         [$user, $teacher] = $this->makeTeacher('Taylor');
         [, $otherTeacher] = $this->makeTeacher('Other');
         $this->childBeingEvaluated($teacher, 'Ana', [1 => 7]);
         $this->childBeingEvaluated($teacher, 'Ben', [1 => 7, 2 => 7, 3 => 7])->update(['status' => 'completed']);
-        $this->childBeingEvaluated($teacher, 'Cara', [1 => 7, 2 => 3]);
+        // Cara's finished 1st evaluation still counts although her 2nd one is started, so she is on both cards.
+        $this->childBeingEvaluated($teacher, 'Cara', [1 => 7, 2 => 3])->update(['evaluation_date_round_2' => '2026-10-05']);
         $this->childBeingEvaluated($teacher, 'Dana', [])->update(['status' => 'pending']);
-        $this->childBeingEvaluated($teacher, 'Eli', [1 => 2])->delete();
-        $this->childBeingEvaluated($teacher, 'Finn', [1 => 2])->child->delete();
-        $this->childBeingEvaluated($otherTeacher, 'Gia', [1 => 2]);
+        $this->childBeingEvaluated($teacher, 'Hana', [1 => 6]);
+        $this->childBeingEvaluated($teacher, 'Eli', [1 => 7, 2 => 2])->delete();
+        $this->childBeingEvaluated($teacher, 'Finn', [1 => 7, 2 => 2])->child->delete();
+        $this->childBeingEvaluated($otherTeacher, 'Gia', [1 => 7, 2 => 2]);
 
         $this->actingAs($user)->get(route('dashboard'))->assertOk()
-            ->assertViewHas('completedRecordsCount', 2)
-            ->assertViewHas('unfinishedRecordsCount', 2);
+            ->assertViewHas('completedRecordsCount', 3)
+            ->assertViewHas('unfinishedRecordsCount', 3);
 
-        $listed = fn (string $status) => $this->get(route('progress.index', ['status' => $status]))
-            ->assertOk()->viewData('children')->pluck('first_name')->all();
-        $this->assertSame(['Ana', 'Ben'], $listed('completed'));
-        $this->assertSame(['Cara', 'Dana'], $listed('unfinished'));
+        // Each list shows the evaluation that put the child on it.
+        $listed = fn (string $status) => $this->get(route('progress.index', ['status' => $status]))->assertOk()->viewData('children')
+            ->map(fn ($child) => [$child->first_name, $child->current_evaluation_round, $child->current_round_status, $child->completed_domains_count, $child->current_round_date])
+            ->all();
+        $this->assertSame([
+            ['Ana', 1, 'completed', 7, '2026-09-01'],
+            ['Ben', 3, 'completed', 7, null],
+            ['Cara', 1, 'completed', 7, '2026-09-01'],
+        ], $listed('completed'));
+        $this->assertSame([
+            ['Cara', 2, 'in_progress', 3, '2026-10-05'],
+            ['Dana', 1, 'pending', 0, null],
+            ['Hana', 1, 'in_progress', 6, '2026-09-01'],
+        ], $listed('unfinished'));
     }
 
     public function test_recent_evaluations_show_each_childs_current_evaluation(): void

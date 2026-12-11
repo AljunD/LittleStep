@@ -11,7 +11,7 @@
     $stats = [
         ['label' => 'Guardians', 'href' => route('guardians.index'), 'value' => $guardiansCount, 'hint' => 'Linked to your children', 'icon' => 'fa-people-roof', 'chip' => 'bg-violet-100 text-violet-600'],
         ['label' => 'Children', 'href' => route('children.index'), 'value' => $childrenCount, 'hint' => 'Assigned to you', 'icon' => 'fa-child-reaching', 'chip' => 'bg-amber-100 text-amber-600'],
-        ['label' => 'Completed Records', 'href' => route('progress.index', ['status' => 'completed']), 'value' => $completedRecordsCount, 'hint' => 'Current evaluation done', 'icon' => 'fa-circle-check', 'chip' => 'bg-emerald-100 text-emerald-600'],
+        ['label' => 'Completed Records', 'href' => route('progress.index', ['status' => 'completed']), 'value' => $completedRecordsCount, 'hint' => 'At least 1 evaluation done', 'icon' => 'fa-circle-check', 'chip' => 'bg-emerald-100 text-emerald-600'],
         ['label' => 'Unfinished Records', 'href' => route('progress.index', ['status' => 'unfinished']), 'value' => $unfinishedRecordsCount, 'hint' => 'Pending or in progress', 'icon' => 'fa-hourglass-half', 'chip' => 'bg-sky-100 text-sky-600'],
     ];
 @endphp

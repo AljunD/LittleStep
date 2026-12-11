@@ -199,9 +199,7 @@
                 <div class="flex items-baseline gap-2">
                     <span class="whitespace-nowrap text-gray-700">Date administered :</span>
                     <span class="flex-1 border-b border-dashed border-gray-400 px-2 text-black">
-                        {{ $progressRecord?->evaluation_date
-                            ? \Carbon\Carbon::parse($progressRecord->evaluation_date)->format('F d, Y')
-                            : '—' }}
+                        {{ $dateAdministered ? \Carbon\Carbon::parse($dateAdministered)->format('F d, Y') : '—' }}
                     </span>
                 </div>
                 <div class="flex items-baseline gap-2">

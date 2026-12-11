@@ -108,19 +108,20 @@ class ProgressController extends Controller
     {
         $teacher = $request->user()?->teacher;
         abort_unless($teacher, 403, 'A teacher profile is required.');
+        $status = $request->recordStatus();
         $children = Search::apply($teacher->ownedChildren(), $request->search(), ['first_name', 'middle_name', 'last_name'])
-            ->when($request->recordStatuses(), fn ($query, array $statuses) => $query->whereHas(
+            ->when($status, fn ($query) => $query->whereHas(
                 'progressRecords',
-                fn ($records) => $records->whereIn('progress_records.id', $this->recordIdsWithStatus($teacher, $statuses))
+                fn ($records) => $records->whereIn('progress_records.id', $this->recordIdsWithStatus($teacher, $status))
             ))
             ->with(['progressRecords' => fn ($query) => $query->where('teacher_id', $teacher->id)->with(['domains.checklistItem', 'teacher'])])
             ->orderBy('first_name')
             ->paginate(10)
             ->withQueryString();
 
-        $children->getCollection()->transform(function ($child) {
+        $children->getCollection()->transform(function ($child) use ($status) {
             $child->latest_record = $child->progressRecords->first();
-            $progress = $this->currentRoundProgress($child->latest_record);
+            $progress = $this->currentRoundProgress($child->latest_record, finished: $status === 'completed');
             $child->current_evaluation_round = $progress['round'];
             $child->current_round_status = $progress['status'];
             $child->completed_domains_count = $progress['completed'];
@@ -158,19 +159,25 @@ class ProgressController extends Controller
         return $errors;
     }
 
-    /** The teacher's records whose current evaluation has one of the statuses, for the Progress Records filter. */
-    private function recordIdsWithStatus(Teacher $teacher, array $statuses): array
+    /** The teacher's records for the Progress Records filter. A child with a finished and a started evaluation is in both. */
+    private function recordIdsWithStatus(Teacher $teacher, string $status): array
     {
         $currentRounds = $this->evaluationProgress->currentRounds($teacher->progressRecords()->pluck('id')->all());
 
-        return array_keys(array_filter($currentRounds, fn (array $progress) => in_array($progress['status'], $statuses, true)));
+        return array_keys(array_filter($currentRounds, fn (array $progress) => $status === 'completed'
+            ? $progress['finished'] !== null
+            : $progress['status'] !== 'completed'));
     }
 
-    private function currentRoundProgress(?ProgressRecord $progressRecord): array
+    /** The record's current evaluation, or its latest finished one. */
+    private function currentRoundProgress(?ProgressRecord $progressRecord, bool $finished = false): array
     {
         $progress = $progressRecord
             ? $this->evaluationProgress->currentRounds([$progressRecord->id])[$progressRecord->id]
-            : ['round' => 1, 'status' => 'pending', 'completed' => 0];
+            : ['round' => 1, 'status' => 'pending', 'completed' => 0, 'finished' => null];
+        if ($finished && $progress['finished']) {
+            $progress = ['round' => $progress['finished'], 'status' => 'completed', 'completed' => count(EccdExpertSystem::DOMAIN_LABELS)] + $progress;
+        }
         // Registering a child already dates the 1st evaluation, so a pending one has no real date yet.
         $date = $progress['status'] === 'pending' ? null : $progressRecord->getAttribute("evaluation_date_round_{$progress['round']}")
             ?? ($progress['round'] === 1 ? $progressRecord->evaluation_date : null);
@@ -565,9 +572,7 @@ class ProgressController extends Controller
             ->where('child_id', $child->id)
             ->first();
 
-        // Not the day the child was registered (see create()).
-        $hasDate = $progressRecord && ($progressRecord->domainObservation || $this->evaluationProgress->hasStarted($progressRecord->id, 1));
-        $dateAdministered = $hasDate ? $progressRecord->evaluation_date : now()->toDateString();
+        $dateAdministered = ($progressRecord ? $this->evaluationProgress->dateAdministered($progressRecord) : null) ?? now()->toDateString();
 
         return view('progress.create-observation', compact('child', 'progressRecord', 'teacher', 'dateAdministered'));
     }
@@ -868,11 +873,6 @@ class ProgressController extends Controller
         $expert = app(EccdExpertSystem::class);
 
         if ($progressRecord) {
-            foreach ([1, 2, 3] as $round) {
-                $assessmentDates[$round] = $progressRecord->getAttribute("evaluation_date_round_{$round}")
-                    ?? ($round === 1 ? $progressRecord->evaluation_date : null);
-            }
-
             $allDomains = $progressRecord->domains;
 
             foreach ($domainKeys as $key => $name) {
@@ -933,6 +933,7 @@ class ProgressController extends Controller
             foreach ([1, 2, 3] as $round) {
                 $computedByRound[$round] = $expert->compute($progressRecord, $round);
                 $ageByRound[$round] = $computedByRound[$round]['age'];
+                $assessmentDates[$round] = $computedByRound[$round]['evaluation_date'];
             }
         }
 
@@ -950,9 +951,11 @@ class ProgressController extends Controller
         $computed = $computedByRound[1];
         $roundProgress = $this->currentRoundProgress($progressRecord);
         $currentRound = $roundProgress['round'];
+        $dateAdministered = $this->evaluationProgress->dateAdministered($progressRecord);
 
         return view('progress.show', compact(
             'roundProgress',
+            'dateAdministered',
             'progressRecord',
             'child',
             'id',

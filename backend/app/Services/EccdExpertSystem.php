@@ -66,10 +66,12 @@ class EccdExpertSystem
             throw new LogicException('A progress record with a child date of birth is required to compute ECCD scores.');
         }
 
+        $answers = $this->roundAnswers($progressRecord, $round);
+
         return $this->computeFromAnswers(
             $child->date_of_birth,
-            $this->getAssessmentDate($progressRecord, $round),
-            $this->roundAnswers($progressRecord, $round)
+            $this->getAssessmentDate($progressRecord, $round, $answers),
+            $answers
         );
     }
 
@@ -378,7 +380,7 @@ class EccdExpertSystem
         $answers = $this->roundAnswers($progressRecord, $round);
 
         return $this->explain(
-            $this->computeFromAnswers($child->date_of_birth, $this->getAssessmentDate($progressRecord, $round), $answers),
+            $this->computeFromAnswers($child->date_of_birth, $this->getAssessmentDate($progressRecord, $round, $answers), $answers),
             $answers
         );
     }
@@ -576,8 +578,13 @@ class EccdExpertSystem
         return $this->normalizePresentValue($value) === 'check';
     }
 
-    private function getAssessmentDate(ProgressRecord $progressRecord, int $round): ?string
+    /** The day the round was tested. Null until something is answered: registering a child already fills in the 1st date. */
+    private function getAssessmentDate(ProgressRecord $progressRecord, int $round, array $answers): ?string
     {
+        if ($answers === []) {
+            return null;
+        }
+
         $date = $progressRecord->getAttribute("evaluation_date_round_{$round}");
 
         if ($date === null && $round === 1) {

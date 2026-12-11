@@ -329,7 +329,7 @@ class AuthenticationSecurityTest extends TestCase
             ->assertJsonPath('child.id', $child->id)
             ->assertJsonPath('child.photo_url', 'api/v1/guardian/children/'.$child->id.'/photo')
             ->assertJsonPath('progress.status', 'in_progress')
-            ->assertJsonPath('progress.latest_round', 1)
+            ->assertJsonPath('progress.latest_round', null)
             ->assertJsonPath('progress.rounds.1.completed_domains', 0)
             ->assertJsonPath('progress.rounds.1.domains.gross_motor.label', 'Gross Motor')
             ->assertJsonPath('progress.rounds.1.domains.gross_motor.raw_score', null);
