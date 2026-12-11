@@ -45,19 +45,19 @@
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
                 <label for="first_name" class="{{ $labelClass }}">First Name</label>
-                <input type="text" id="first_name" name="first_name" placeholder="Juan" value="{{ old('first_name') }}"
+                <input type="text" autocapitalize="words" id="first_name" name="first_name" placeholder="Juan" value="{{ old('first_name') }}"
                        maxlength="255" autocomplete="given-name" required class="{{ $fieldClass }}">
                 @error('first_name') <p class="text-red-500 text-xs mt-2">{{ $message }}</p> @enderror
             </div>
             <div>
                 <label for="middle_name" class="{{ $labelClass }}">Middle Name <span class="font-normal text-gray-400">(optional)</span></label>
-                <input type="text" id="middle_name" name="middle_name" placeholder="Santos" value="{{ old('middle_name') }}"
+                <input type="text" autocapitalize="words" id="middle_name" name="middle_name" placeholder="Santos" value="{{ old('middle_name') }}"
                        maxlength="255" autocomplete="additional-name" class="{{ $fieldClass }}">
                 @error('middle_name') <p class="text-red-500 text-xs mt-2">{{ $message }}</p> @enderror
             </div>
             <div>
                 <label for="last_name" class="{{ $labelClass }}">Last Name</label>
-                <input type="text" id="last_name" name="last_name" placeholder="Dela Cruz" value="{{ old('last_name') }}"
+                <input type="text" autocapitalize="words" id="last_name" name="last_name" placeholder="Dela Cruz" value="{{ old('last_name') }}"
                        maxlength="255" autocomplete="family-name" required class="{{ $fieldClass }}">
                 @error('last_name') <p class="text-red-500 text-xs mt-2">{{ $message }}</p> @enderror
             </div>
@@ -88,7 +88,7 @@
                 <div>
                     <label for="{{ $name }}" class="{{ $labelClass }}">{{ $field['label'] }}</label>
                     <input type="text" id="{{ $name }}" name="{{ $name }}" placeholder="{{ $field['placeholder'] }}" value="{{ old($name) }}"
-                           maxlength="255" required class="{{ $fieldClass }}">
+                           maxlength="255" autocapitalize="words" required class="{{ $fieldClass }}">
                     @error($name) <p class="text-red-500 text-xs mt-2">{{ $message }}</p> @enderror
                 </div>
             @endforeach

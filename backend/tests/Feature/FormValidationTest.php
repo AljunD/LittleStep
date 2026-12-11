@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Child;
 use App\Models\Domain;
+use App\Models\DomainResult;
 use App\Models\EccdChecklistItem;
 use App\Models\Guardian;
 use App\Models\Log;
@@ -11,10 +12,13 @@ use App\Models\ProgressRecord;
 use App\Models\Teacher;
 use App\Models\User;
 use App\Notifications\CustomVerifyEmail;
+use App\Support\FormRules;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class FormValidationTest extends TestCase
@@ -221,6 +225,125 @@ class FormValidationTest extends TestCase
             'school_name' => null,
             'fathers_education' => 'College',
         ]);
+    }
+
+    public function test_each_part_of_an_address_stays_in_its_own_field(): void
+    {
+        $this->actingAs($this->teacherUser)->post(route('guardians.store'), $this->guardianRegistration([
+            'barangay' => '', 'municipality' => 'Rodriguez', 'province' => 'Rizal', 'region' => 'CALABARZON',
+            'child_barangay' => 'Blk 3, San Jose', 'child_municipality' => 'Rodriguez', 'child_province' => '', 'child_region' => 'CALABARZON',
+        ]))->assertSessionHasNoErrors();
+
+        // A blank part keeps its place.
+        $guardian = Guardian::latest('id')->first();
+        $this->get(route('guardians.edit', $guardian->id))
+            ->assertSee('name="barangay" value=""', false)
+            ->assertSee('name="municipality" value="Rodriguez"', false)
+            ->assertSee('name="province" value="Rizal"', false)
+            ->assertSee('name="region" value="CALABARZON"', false);
+        $this->get(route('guardians.show', $guardian->id))->assertSeeText('Rodriguez, Rizal, CALABARZON')->assertDontSeeText(', Rodriguez');
+
+        // A comma inside a part doesn't push the others along.
+        $child = $guardian->children()->first();
+        $this->assertSame(['Blk 3 San Jose', 'Rodriguez', '', 'CALABARZON'], [$child->barangay, $child->city, $child->province, $child->region]);
+
+        Sanctum::actingAs($guardian->user, ['*']);
+        $guardian->user->markEmailAsVerified();
+        $this->getJson('/api/v1/guardian/profile')->assertJsonPath('address', 'Rodriguez, Rizal, CALABARZON');
+        $this->getJson("/api/v1/guardian/children/{$child->id}")->assertJsonPath('address', 'Blk 3 San Jose, Rodriguez, CALABARZON');
+    }
+
+    public function test_an_older_address_with_a_comma_in_it_keeps_its_city_province_and_region(): void
+    {
+        $this->assertSame(
+            ['barangay' => 'Blk 3 San Jose', 'municipality' => 'Rodriguez', 'province' => 'Rizal', 'region' => 'CALABARZON'],
+            FormRules::splitAddress('Blk 3, San Jose, Rodriguez, Rizal, CALABARZON')
+        );
+    }
+
+    public function test_editing_a_guardian_clears_an_optional_field_but_not_a_required_one(): void
+    {
+        $this->guardian->update(['middle_name' => 'Lopez']);
+        $update = fn (array $changes) => $this->actingAs($this->teacherUser)->put(route('guardians.update', $this->guardian->id), array_merge([
+            'email' => $this->guardian->user->email, 'first_name' => 'Casey', 'middle_name' => 'Lopez', 'last_name' => 'Guardian', 'sex' => 'Female',
+            'contact_number' => '09170000001', 'relationship_to_child' => 'Mother', 'barangay' => 'Balite',
+        ], $changes));
+
+        foreach (['email', 'first_name', 'last_name', 'sex', 'contact_number', 'relationship_to_child'] as $field) {
+            $update([$field => ''])->assertSessionHasErrors($field);
+        }
+        $this->assertSame('Lopez', $this->guardian->fresh()->middle_name);
+
+        $update(['middle_name' => '', 'barangay' => ''])->assertSessionHasNoErrors();
+        $this->assertNull($this->guardian->fresh()->middle_name);
+        $this->assertSame('', $this->guardian->fresh()->address);
+    }
+
+    public function test_the_relationship_to_the_child_is_chosen_from_a_list_or_typed_under_others(): void
+    {
+        $this->actingAs($this->teacherUser);
+        $hiddenBox = '/<input type="text" id="guardianRelationOther"[^>]*disabled[^>]*hidden/s';
+        $this->get(route('guardians.create'))->assertSee('<option value="Grandmother" >Grandmother</option>', false)
+            ->assertSee('<option value="Others" >Others</option>', false);
+
+        $this->post(route('guardians.store'), $this->guardianRegistration(['relationship_to_child' => 'Others', 'relationship_other' => '']))
+            ->assertSessionHasErrors(['relationship_other' => 'Type the relationship to the child, or choose one from the list.']);
+        $this->post(route('guardians.store'), $this->guardianRegistration(['relationship_to_child' => 'Others', 'relationship_other' => 'ninang']))
+            ->assertSessionHasNoErrors();
+        $guardian = Guardian::latest('id')->first();
+        $this->assertSame('Ninang', $guardian->relationship_to_child);
+
+        // Editing shows the typed one under "Others", and one from the list (however it was typed before) as that choice.
+        $html = $this->get(route('guardians.edit', $guardian->id))->assertSee('<option value="Others" selected>Others</option>', false)->getContent();
+        $this->assertMatchesRegularExpression('/<input type="text" id="guardianRelationOther"[^>]*value="Ninang"[^>]*required/s', $html);
+        $this->assertDoesNotMatchRegularExpression($hiddenBox, $html);
+
+        DB::table('guardians')->where('id', $guardian->id)->update(['relationship_to_child' => 'mother']);
+        $html = $this->get(route('guardians.edit', $guardian->id))->assertSee('<option value="Mother" selected>Mother</option>', false)->getContent();
+        $this->assertMatchesRegularExpression($hiddenBox, $html);
+
+        $this->put(route('guardians.update', $guardian->id), ['relationship_to_child' => 'Others'])->assertSessionHasErrors('relationship_other');
+        $this->put(route('guardians.update', $guardian->id), ['relationship_to_child' => 'Others', 'relationship_other' => 'lola'])->assertSessionHasNoErrors();
+        $this->assertSame('Lola', $guardian->fresh()->relationship_to_child);
+    }
+
+    public function test_typed_text_is_saved_with_consistent_capital_letters(): void
+    {
+        $this->actingAs($this->teacherUser)->post(route('guardians.store'), $this->guardianRegistration([
+            'first_name' => 'MARIA', 'middle_name' => 'dela peña', 'last_name' => "o'neil-cruz", 'barangay' => 'BALITE', 'municipality' => 'rodriguez',
+            'province' => 'Rizal', 'region' => 'calabarzon', 'child_first_name' => 'juan  carlos', 'child_last_name' => 'DELA CRUZ III',
+            'is_studying' => '1', 'school_name' => 'balite day care center', 'fathers_name' => 'jose dela cruz', 'fathers_occupation' => 'tricycle DRIVER',
+        ]))->assertSessionHasNoErrors();
+
+        $guardian = Guardian::latest('id')->first();
+        $this->assertSame(['Maria', 'Dela Peña', "O'Neil-Cruz", 'Balite, Rodriguez, Rizal, CALABARZON'], [$guardian->first_name, $guardian->middle_name, $guardian->last_name, $guardian->address]);
+        $child = $guardian->children()->first();
+        $this->assertSame(
+            ['Juan Carlos', 'Dela Cruz III', 'Balite Day Care Center', 'Jose Dela Cruz', 'Tricycle DRIVER'],
+            [$child->first_name, $child->last_name, $child->school_name, $child->fathers_name, $child->fathers_occupation]
+        );
+
+        $this->post(route('progress.observation.store'), [
+            'child_id' => $this->child->id, 'date_administered' => '2026-10-01', 'place_administered' => 'balite day care center', 'other_notes' => 'shy at first. Warms up later.',
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('domain_observations', ['place_administered' => 'Balite Day Care Center', 'other_notes' => 'Shy at first. Warms up later.']);
+    }
+
+    public function test_the_migration_capitalizes_text_saved_before(): void
+    {
+        DB::table('children')->where('id', $this->child->id)->update(['first_name' => 'juan', 'school_name' => 'balite day care', 'updated_at' => '2026-01-02 03:04:05']);
+        DB::table('guardians')->where('id', $this->guardian->id)->update(['relationship_to_child' => 'mother', 'deleted_at' => now()]);
+
+        $result = DomainResult::create(['domain_id' => Domain::create([
+            'progress_record_id' => ProgressRecord::firstOrFail()->id, 'checklist_item_id' => EccdChecklistItem::create(['domain' => 'cognitive', 'activity' => 'Item', 'item_number' => 1])->id, 'evaluation_round' => 1,
+        ])->id, 'present' => 'check']);
+        DB::table('domain_results')->where('id', $result->id)->update(['comments' => 'needs a hand']);
+
+        (require database_path('migrations/2026_12_11_000000_capitalize_saved_text.php'))->up();
+
+        $this->assertDatabaseHas('domain_results', ['id' => $result->id, 'comments' => 'Needs a hand', 'present' => 'check']);
+        $this->assertDatabaseHas('children', ['id' => $this->child->id, 'first_name' => 'Juan', 'school_name' => 'Balite Day Care', 'updated_at' => '2026-01-02 03:04:05']);
+        $this->assertDatabaseHas('guardians', ['id' => $this->guardian->id, 'relationship_to_child' => 'Mother']);
     }
 
     public function test_child_update_without_handedness_is_a_validation_error_not_a_crash(): void

@@ -10,7 +10,7 @@
         .page { position: relative; width: 612pt; height: 791pt; overflow: hidden; page-break-after: always; }
         .page:last-child { page-break-after: auto; }
         .template, .overlay { position: absolute; left: 0; top: 0; width: 612pt; height: 792pt; }
-        .field { position: absolute; overflow: hidden; }
+        .field { position: absolute; overflow: hidden; overflow-wrap: break-word; }
         .nowrap { white-space: nowrap; overflow: visible; }
         .bold { font-weight: bold; }
     </style>

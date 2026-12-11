@@ -14,6 +14,7 @@ use App\Services\DashboardInsightsService;
 use App\Services\EccdExpertSystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class DashboardInsightsTest extends TestCase
@@ -74,6 +75,120 @@ class DashboardInsightsTest extends TestCase
         }
 
         return $record;
+    }
+
+    /** An unfinished record, given how many of the 7 domains are answered in each round: [round => domains]. */
+    private function childBeingEvaluated(Teacher $teacher, string $firstName, array $answeredDomains): ProgressRecord
+    {
+        $this->travel(1)->minutes();
+        $record = $this->scoredChild($teacher, $firstName, [1 => ['2026-09-01', null, []]]);
+        $record->update(['status' => 'in_progress']);
+
+        foreach ($answeredDomains as $round => $count) {
+            foreach (array_slice($this->items, 0, $count) as $item) {
+                Domain::create([
+                    'progress_record_id' => $record->id, 'checklist_item_id' => $item->id, 'evaluation_round' => $round, 'status' => 'completed',
+                ])->results()->create(['present' => 'check']);
+            }
+        }
+
+        return $record;
+    }
+
+    private function needsAttention(User $user): string
+    {
+        $html = $this->actingAs($user)->get(route('dashboard'))->assertOk()->getContent();
+
+        return Str::between($html, 'Needs Attention', 'Class Insights');
+    }
+
+    public function test_needs_attention_shows_the_current_evaluation_and_leaves_out_completed_ones(): void
+    {
+        [$user, $teacher] = $this->makeTeacher('Taylor');
+        $this->childBeingEvaluated($teacher, 'Ana', [1 => 3]);
+        $this->childBeingEvaluated($teacher, 'Ben', [1 => 7, 2 => 2]);
+        // Newest, but their current evaluation is done: they must not take the two places either.
+        $this->childBeingEvaluated($teacher, 'Cara', [1 => 7]);
+        $this->childBeingEvaluated($teacher, 'Dana', [1 => 7, 2 => 7]);
+
+        $card = $this->needsAttention($user);
+
+        $this->assertStringContainsString('Ana Child', preg_replace('/\s+/', ' ', $card));
+        $this->assertStringContainsString('Evaluation no. 1 · 3 of 7 domains completed', $card);
+        $this->assertStringContainsString('Evaluation no. 2 · 2 of 7 domains completed', $card);
+        $this->assertStringNotContainsString('Cara', $card);
+        $this->assertStringNotContainsString('Dana', $card);
+    }
+
+    public function test_the_record_cards_count_by_current_evaluation_and_match_the_lists_they_open(): void
+    {
+        [$user, $teacher] = $this->makeTeacher('Taylor');
+        [, $otherTeacher] = $this->makeTeacher('Other');
+        $this->childBeingEvaluated($teacher, 'Ana', [1 => 7]);
+        $this->childBeingEvaluated($teacher, 'Ben', [1 => 7, 2 => 7, 3 => 7])->update(['status' => 'completed']);
+        $this->childBeingEvaluated($teacher, 'Cara', [1 => 7, 2 => 3]);
+        $this->childBeingEvaluated($teacher, 'Dana', [])->update(['status' => 'pending']);
+        $this->childBeingEvaluated($teacher, 'Eli', [1 => 2])->delete();
+        $this->childBeingEvaluated($teacher, 'Finn', [1 => 2])->child->delete();
+        $this->childBeingEvaluated($otherTeacher, 'Gia', [1 => 2]);
+
+        $this->actingAs($user)->get(route('dashboard'))->assertOk()
+            ->assertViewHas('completedRecordsCount', 2)
+            ->assertViewHas('unfinishedRecordsCount', 2);
+
+        $listed = fn (string $status) => $this->get(route('progress.index', ['status' => $status]))
+            ->assertOk()->viewData('children')->pluck('first_name')->all();
+        $this->assertSame(['Ana', 'Ben'], $listed('completed'));
+        $this->assertSame(['Cara', 'Dana'], $listed('unfinished'));
+    }
+
+    public function test_recent_evaluations_show_each_childs_current_evaluation(): void
+    {
+        [$user, $teacher] = $this->makeTeacher('Taylor');
+        // Saving the Edit Record form moves the saved number on to 2 although the 2nd evaluation hasn't started.
+        $this->childBeingEvaluated($teacher, 'Ana', [1 => 7])->update(['evaluation_number' => 2]);
+        $this->childBeingEvaluated($teacher, 'Ben', [1 => 7, 2 => 3])->update(['evaluation_date_round_2' => '2026-10-05']);
+        $this->childBeingEvaluated($teacher, 'Cara', []);
+
+        $response = $this->actingAs($user)->get(route('dashboard'))->assertOk()
+            ->assertSeeInOrder(['Recent Evaluations', 'Ben Child', 'Oct 05, 2026', '3/7 domains completed', 'Ana Child', 'Sep 01, 2026', '7/7 domains completed', 'Cara Child', '—', '0/7 domains completed']);
+
+        $this->assertSame(
+            [['Ben', 2, 'in_progress'], ['Ana', 1, 'completed'], ['Cara', 1, 'pending']],
+            $response->viewData('registryRecords')->map(fn ($record) => [$record->child->first_name, $record->evaluation_number, $record->status])->values()->all()
+        );
+    }
+
+    public function test_insights_keep_a_finished_evaluation_until_the_next_one_is_finished_too(): void
+    {
+        [, $teacher] = $this->makeTeacher('Taylor');
+        $record = $this->scoredChild($teacher, 'Ana', [1 => ['2026-03-01', 'monitor_3m', 3], 2 => ['2026-09-01', null, ['gross_motor' => 12]]]);
+
+        $insights = app(DashboardInsightsService::class)->for($teacher);
+
+        $this->assertSame(1, $insights['overall']['monitor_3m']['count']);
+        $this->assertSame(['2026-06-01', 1], [$insights['follow_ups'][0]->due_on->toDateString(), $insights['follow_ups'][0]->round]);
+        $this->assertSame([3.0], array_values(array_unique(array_column($insights['domains'], 'average'))));
+
+        // Once the 2nd evaluation has an overall result too, it takes over.
+        $record->domainScores()->whereRelation('domain', 'evaluation_round', 2)->update(['interpretation_code' => 'average']);
+        $insights = app(DashboardInsightsService::class)->for($teacher);
+
+        $this->assertSame([0, 1], [$insights['overall']['monitor_3m']['count'], $insights['overall']['average']['count']]);
+        $this->assertSame(0, $insights['follow_ups_total']);
+    }
+
+    public function test_needs_attention_is_empty_when_every_current_evaluation_is_completed(): void
+    {
+        [$user, $teacher] = $this->makeTeacher('Taylor');
+        $this->childBeingEvaluated($teacher, 'Ana', [1 => 7]);
+
+        $this->assertStringContainsString('All caught up.', $this->needsAttention($user));
+
+        // Starting the 2nd evaluation brings the child back.
+        $this->childBeingEvaluated($teacher, 'Ben', [1 => 7, 2 => 1]);
+
+        $this->assertStringContainsString('Evaluation no. 2 · 1 of 7 domains completed', $this->needsAttention($user));
     }
 
     public function test_the_dashboard_shows_class_insights_instead_of_recent_activity(): void

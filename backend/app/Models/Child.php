@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Casts\Capitalized;
+use App\Support\FormRules;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -36,6 +38,18 @@ class Child extends Model
         'photo_path',
     ];
 
+    protected $casts = [
+        'first_name' => Capitalized::class.':name',
+        'middle_name' => Capitalized::class.':name',
+        'last_name' => Capitalized::class.':name',
+        'address' => Capitalized::class.':words',
+        'school_name' => Capitalized::class.':words',
+        'fathers_name' => Capitalized::class.':name',
+        'fathers_occupation' => Capitalized::class.':words',
+        'mothers_name' => Capitalized::class.':name',
+        'mothers_occupation' => Capitalized::class.':words',
+    ];
+
     public function guardian()
     {
         return $this->belongsTo(Guardian::class);
@@ -46,27 +60,23 @@ class Child extends Model
         return $this->hasMany(ProgressRecord::class);
     }
 
-    public function getBarangayAttribute(): ?string
+    public function getBarangayAttribute(): string
     {
-        $parts = array_map('trim', explode(',', $this->address ?? ''));
-        return $parts[0] ?? null;
+        return FormRules::splitAddress($this->address)['barangay'];
     }
 
-    public function getCityAttribute(): ?string
+    public function getCityAttribute(): string
     {
-        $parts = array_map('trim', explode(',', $this->address ?? ''));
-        return $parts[1] ?? null;
+        return FormRules::splitAddress($this->address)['municipality'];
     }
 
-    public function getProvinceAttribute(): ?string
+    public function getProvinceAttribute(): string
     {
-        $parts = array_map('trim', explode(',', $this->address ?? ''));
-        return $parts[2] ?? null;
+        return FormRules::splitAddress($this->address)['province'];
     }
 
-    public function getRegionAttribute(): ?string
+    public function getRegionAttribute(): string
     {
-        $parts = array_map('trim', explode(',', $this->address ?? ''));
-        return $parts[3] ?? null;
+        return FormRules::splitAddress($this->address)['region'];
     }
 }

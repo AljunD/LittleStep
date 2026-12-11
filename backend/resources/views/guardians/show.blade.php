@@ -74,7 +74,7 @@
                         <div class="md:col-span-2">
                             <label class="text-xs font-bold text-gray-400 uppercase tracking-widest">Home Address</label>
                             <p class="mt-1 text-gray-800 leading-relaxed">
-                                {{ $guardian->address ?? 'No address recorded.' }}
+                                {{ \App\Support\FormRules::formatAddress($guardian->address) ?: 'No address recorded.' }}
                             </p>
                         </div>
                     </div>
@@ -93,11 +93,7 @@
                         <div class="p-6 flex items-center justify-between hover:bg-gray-50 transition">
                             <div class="flex items-center space-x-4">
                                 <div class="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-500 font-bold text-xl overflow-hidden shrink-0">
-                                    @if($child->photo_path)
-                                        <img src="{{ route('children.photo', $child->id) }}" alt="{{ $child->first_name }}" class="w-full h-full object-cover">
-                                    @else
-                                        <img src="{{ asset('images/sample-child.jpg') }}" alt="{{ $child->first_name }}">
-                                    @endif
+                                    <x-child-photo :child="$child" />
                                 </div>
                                 <div>
                                     <h4 class="font-bold text-gray-900">

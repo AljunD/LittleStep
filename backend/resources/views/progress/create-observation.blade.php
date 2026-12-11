@@ -19,11 +19,11 @@
                 </div>
                 <div class="flex items-baseline">
                     <span class="whitespace-nowrap mr-2">Date administered :</span>
-                    <input type="date" name="date_administered" value="{{ old('date_administered', $progressRecord?->evaluation_date ?? now()->toDateString()) }}" min="{{ $child->date_of_birth }}" max="{{ now()->toDateString() }}" required class="flex-1 bg-transparent border-b border-dashed border-gray-400 focus:outline-none focus:border-blue-500 px-2 font-sans py-0.5">
+                    <input type="date" name="date_administered" value="{{ old('date_administered', $dateAdministered) }}" min="{{ $child->date_of_birth }}" max="{{ now()->toDateString() }}" required class="flex-1 bg-transparent border-b border-dashed border-gray-400 focus:outline-none focus:border-blue-500 px-2 font-sans py-0.5">
                 </div>
                 <div class="flex items-baseline">
                     <span class="whitespace-nowrap mr-2">Place where test is administered :</span>
-                    <input type="text" name="place_administered" maxlength="255" value="{{ old('place_administered', $progressRecord?->domainObservation?->place_administered) }}" class="flex-1 bg-transparent border-b border-dashed border-gray-400 focus:outline-none focus:border-blue-500 px-2 font-sans py-0.5">
+                    <input type="text" autocapitalize="words" name="place_administered" maxlength="255" value="{{ old('place_administered', $progressRecord?->domainObservation?->place_administered) }}" class="flex-1 bg-transparent border-b border-dashed border-gray-400 focus:outline-none focus:border-blue-500 px-2 font-sans py-0.5">
                 </div>
                 <p class="text-xs text-gray-500">Child: {{ $child->first_name }} {{ $child->last_name }}</p>
             </div>

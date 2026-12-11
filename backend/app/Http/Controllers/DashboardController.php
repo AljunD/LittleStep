@@ -2,149 +2,54 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ProgressRecord;
 use App\Services\DashboardInsightsService;
+use App\Services\EvaluationProgressService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request, DashboardInsightsService $insightsService)
+    public function index(Request $request, DashboardInsightsService $insightsService, EvaluationProgressService $evaluationProgress)
     {
         $teacher = $request->user()?->teacher;
         if (! $teacher) {
             throw new HttpException(403, 'A teacher profile is required to view this dashboard.');
         }
 
-        $teacherId = $teacher->id;
-
         // Same scope as the Guardians page, so the count matches the list.
         $guardiansCount = $teacher->ownedGuardians()->count();
 
-        $childrenCount = DB::table('children')
-            ->join('progress_records', 'children.id', '=', 'progress_records.child_id')
-            ->where('progress_records.teacher_id', $teacherId)
-            ->whereNull('children.deleted_at')
-            ->whereNull('progress_records.deleted_at')
-            ->distinct()
-            ->count('children.id');
+        // One record per child, without archived records and children. progress_records.status stays "in progress" until
+        // all 3 evaluations are done, so the dashboard goes by each child's current evaluation instead.
+        $progressRecords = $teacher->progressRecords()->whereHas('child')->with('child')->get();
+        $currentRounds = $evaluationProgress->currentRounds($progressRecords->pluck('id')->all());
+        $records = $progressRecords->map(function (ProgressRecord $record) use ($currentRounds, $teacher) {
+            $current = $currentRounds[$record->id];
 
-        $completedRecordsCount = DB::table('progress_records')
-            ->join('children', 'progress_records.child_id', '=', 'children.id')
-            ->where('progress_records.teacher_id', $teacherId)
-            ->where('progress_records.status', 'completed')
-            ->whereNull('progress_records.deleted_at')
-            ->whereNull('children.deleted_at')
-            ->count();
-
-        $unfinishedRecordsCount = DB::table('progress_records')
-            ->join('children', 'progress_records.child_id', '=', 'children.id')
-            ->where('progress_records.teacher_id', $teacherId)
-            ->whereIn('progress_records.status', ['pending', 'in_progress'])
-            ->whereNull('progress_records.deleted_at')
-            ->whereNull('children.deleted_at')
-            ->count();
-
-        $rawUrgentRecord = DB::table('progress_records')
-            ->join('children', 'progress_records.child_id', '=', 'children.id')
-            ->where('progress_records.teacher_id', $teacherId)
-            ->where('progress_records.status', 'pending')
-            ->whereNull('progress_records.deleted_at')
-            ->whereNull('children.deleted_at')
-            ->select(
-                'progress_records.*',
-                'children.first_name as child_first_name',
-                'children.middle_name as child_middle_name',
-                'children.last_name as child_last_name'
-            )
-            ->orderBy('progress_records.created_at', 'asc')
-            ->first();
-
-        $urgentAlertRecord = null;
-        if ($rawUrgentRecord) {
-            $urgentAlertRecord = (object) [
-                'id' => $rawUrgentRecord->id,
-                'child_id' => $rawUrgentRecord->child_id,
-                'status' => $rawUrgentRecord->status,
-                'evaluation_number' => $rawUrgentRecord->evaluation_number,
-                'child' => (object) [
-                    'first_name' => $rawUrgentRecord->child_first_name,
-                    'middle_name' => $rawUrgentRecord->child_middle_name,
-                    'last_name' => $rawUrgentRecord->child_last_name,
-                ],
-            ];
-        }
-
-        $rawIncompleteTasks = DB::table('progress_records')
-            ->join('children', 'progress_records.child_id', '=', 'children.id')
-            ->where('progress_records.teacher_id', $teacherId)
-            ->where('progress_records.status', 'in_progress')
-            ->whereNull('progress_records.deleted_at')
-            ->whereNull('children.deleted_at')
-            ->select(
-                'progress_records.*',
-                'children.first_name as child_first_name',
-                'children.middle_name as child_middle_name',
-                'children.last_name as child_last_name'
-            )
-            ->orderBy('progress_records.updated_at', 'desc')
-            ->take(2)
-            ->get();
-
-        $incompleteTasksQueue = $rawIncompleteTasks->map(function ($item) {
             return (object) [
-                'id' => $item->id,
-                'status' => $item->status,
-                'child' => (object) [
-                    'first_name' => $item->child_first_name,
-                    'middle_name' => $item->child_middle_name,
-                    'last_name' => $item->child_last_name,
-                ],
+                'id' => $record->id,
+                'child_id' => $record->child_id,
+                'child' => $record->child,
+                'teacher' => $teacher,
+                'evaluation_number' => $current['round'],
+                // Registering a child already dates the 1st evaluation, so a pending one has no real date yet.
+                'evaluation_date' => $current['status'] === 'pending' ? null : $record->getAttribute("evaluation_date_round_{$current['round']}")
+                    ?? ($current['round'] === 1 ? $record->evaluation_date : null),
+                'status' => $current['status'],
+                'completed_domains' => $current['completed'],
+                'created_at' => $record->created_at,
+                'updated_at' => $record->updated_at,
             ];
         });
 
-        $rawRegistry = DB::table('progress_records')
-            ->join('children', 'progress_records.child_id', '=', 'children.id')
-            ->join('teachers', 'progress_records.teacher_id', '=', 'teachers.id')
-            ->where('progress_records.teacher_id', $teacherId)
-            ->whereNull('progress_records.deleted_at')
-            ->whereNull('children.deleted_at')
-            ->whereNull('teachers.deleted_at')
-            ->select(
-                'progress_records.id as record_id',
-                'progress_records.child_id',
-                DB::raw('COALESCE(progress_records.evaluation_date_round_3, progress_records.evaluation_date_round_2, progress_records.evaluation_date_round_1, progress_records.evaluation_date) as evaluation_date'),
-                'progress_records.evaluation_number',
-                'progress_records.status',
-                'children.first_name as child_first_name',
-                'children.middle_name as child_middle_name',
-                'children.last_name as child_last_name',
-                'teachers.first_name as teacher_first_name',
-                'teachers.last_name as teacher_last_name'
-            )
-            ->orderByRaw('COALESCE(progress_records.evaluation_date_round_3, progress_records.evaluation_date_round_2, progress_records.evaluation_date_round_1, progress_records.evaluation_date) desc')
-            ->orderBy('progress_records.id', 'desc')
-            ->take(10)
-            ->get();
+        $childrenCount = $records->count();
+        $completedRecordsCount = $records->where('status', 'completed')->count();
+        $unfinishedRecordsCount = $childrenCount - $completedRecordsCount;
 
-        $registryRecords = $rawRegistry->map(function ($row) {
-            return (object) [
-                'id' => $row->record_id,
-                'child_id' => $row->child_id,
-                'evaluation_date' => $row->evaluation_date,
-                'evaluation_number' => $row->evaluation_number,
-                'status' => $row->status,
-                'child' => (object) [
-                    'first_name' => $row->child_first_name,
-                    'middle_name' => $row->child_middle_name,
-                    'last_name' => $row->child_last_name,
-                ],
-                'teacher' => (object) [
-                    'first_name' => $row->teacher_first_name,
-                    'last_name' => $row->teacher_last_name,
-                ],
-            ];
-        });
+        $urgentAlertRecord = $records->where('status', 'pending')->sortBy('created_at')->first();
+        $incompleteTasksQueue = $records->where('status', 'in_progress')->sortByDesc('updated_at')->take(2);
+        $registryRecords = $records->sortBy([['evaluation_date', 'desc'], ['id', 'desc']])->take(10);
 
         $insights = $insightsService->for($teacher);
 

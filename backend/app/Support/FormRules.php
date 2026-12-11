@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Closure;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -15,6 +16,15 @@ final class FormRules
     public const SEXES = ['Male', 'Female'];
 
     public const HANDEDNESS = ['right', 'left', 'both', 'not_yet_established'];
+
+    /** The choices for a guardian's relationship to the child. "Others" opens a box to type another one (relationship_other). */
+    public const RELATIONSHIPS = [
+        'Mother', 'Father', 'Grandmother', 'Grandfather', 'Aunt', 'Uncle', 'Sister', 'Brother', 'Stepmother', 'Stepfather', 'Legal Guardian',
+    ];
+
+    public const OTHER_RELATIONSHIP = 'Others';
+
+    public const ADDRESS_FIELDS = ['barangay', 'municipality', 'province', 'region'];
 
     public const EDUCATION_LEVELS = ['Elementary', 'High School', 'College', 'Vocational', 'Postgraduate'];
 
@@ -76,6 +86,10 @@ final class FormRules
     public static function splitAddress(?string $address): array
     {
         $parts = array_map('trim', explode(',', (string) $address));
+        if (count($parts) > 4) {
+            // Saved before commas were taken out: the last three are still the city, province and region.
+            $parts = [implode(' ', array_slice($parts, 0, -3)), ...array_slice($parts, -3)];
+        }
 
         return [
             'barangay' => $parts[0] ?? '',
@@ -83,6 +97,12 @@ final class FormRules
             'province' => $parts[2] ?? '',
             'region' => $parts[3] ?? '',
         ];
+    }
+
+    /** A saved address as one line of text, without the places kept for its blank parts. */
+    public static function formatAddress(?string $address): string
+    {
+        return implode(', ', array_filter(array_map('trim', explode(',', (string) $address)), fn (string $part) => $part !== ''));
     }
 
     public static function childProfile(string $prefix = '', array $currentEducation = []): array
@@ -119,14 +139,18 @@ final class FormRules
         ];
     }
 
+    /**
+     * Joins the address fields for an `address` column. A blank field keeps its place (", Rodriguez, Rizal, ") and a
+     * comma typed in a field becomes a space, so splitAddress() puts every part back in its own field.
+     */
     public static function joinAddress(array $data, string $prefix = ''): string
     {
-        return implode(', ', array_filter([
-            $data["{$prefix}barangay"] ?? null,
-            $data["{$prefix}municipality"] ?? null,
-            $data["{$prefix}province"] ?? null,
-            $data["{$prefix}region"] ?? null,
-        ], fn ($part) => is_string($part) && trim($part) !== ''));
+        $parts = array_map(
+            fn (string $field) => Str::squish(str_replace(',', ' ', (string) ($data[$prefix.$field] ?? ''))),
+            self::ADDRESS_FIELDS
+        );
+
+        return implode('', $parts) === '' ? '' : implode(', ', $parts);
     }
 
     public static function messages(): array
@@ -138,6 +162,8 @@ final class FormRules
             'date_of_birth.before_or_equal' => 'The date of birth cannot be in the future.',
             'child_date_of_birth.before_or_equal' => 'The child\'s date of birth cannot be in the future.',
             'photo.max' => 'The photo size must not exceed 2MB.',
+            'relationship_other.required_if' => 'Type the relationship to the child, or choose one from the list.',
+            'relationship_other.regex' => str_replace(':attribute', 'relationship to the child', $nameMessage),
             '*.regex' => $nameMessage,
         ];
     }

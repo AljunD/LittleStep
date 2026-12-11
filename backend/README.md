@@ -224,9 +224,10 @@ Form actions (Save/Cancel, wizard steps, Search, Add Guardian) stay visible. Run
 - **`<x-filter-field name label>`:** a select when given `:options` (it submits on change), otherwise an input such as `type="date"`.
 - **`<x-table :columns :paginator empty>`:** the shared table card. Rows go in the slot, and a right-aligned actions column is added unless `:actions="false"`. It shows the `empty` message when there are no rows, and the pagination footer when a paginator is passed.
 - **Pagination:** `AppServiceProvider` sets `pagination.littlestep` as the default view, so every `$paginator->links()` renders the same "Showing 1–10 of 23" summary with numbered pages. Index paginators use `withQueryString()`, so search and filters survive page changes.
+- **`<x-child-photo child>`:** a child's photo, or their initials (`<x-initials name>`) when they have none. It fills the box it's placed in.
 - **`<x-person name subtitle>`**, **`<x-badge color>`**, **`<x-status-badge status>`** (Pending / In Progress / Completed), **`<x-log-action action>`:** the name cell with initials, and the shared colored badges.
 
-**Dashboard insights.** Next to Needs Attention, the dashboard's Class Insights card (built by `App\Services\DashboardInsightsService`) summarizes the saved `domain_scores` of each child's **latest scored round**. Only the teacher's own records are included, and archived records and children are left out.
+**Dashboard insights.** Next to Needs Attention, the dashboard's Class Insights card (built by `App\Services\DashboardInsightsService`) summarizes the saved `domain_scores` of each child's **latest round with an overall result** (all 7 domains scored). Starting the next evaluation doesn't blank it out: the finished one stays in use until the new one is finished too. A child with no finished evaluation yet counts with the domains scored so far. Only the teacher's own records are included, and archived records and children are left out.
 
 - **Overall Development:** how many children fall in each interpretation code (`monitor_3m` … `highly_advanced`), shown as a stacked bar with counts.
 - **Domains to Focus On:** for each of the 7 domains, the average scaled score and how many children score in the delay range (`EccdExpertSystem::scaledScoreSuggestsDelay()`, scaled ≤ 6, as in Table 6). The domains with the most children needing support are listed first.
@@ -234,7 +235,7 @@ Form actions (Save/Cancel, wizard steps, Search, Add Guardian) stay visible. Run
 
 Recent account activity is on the System Logs page (`/logs`), not the dashboard.
 
-**Dashboard links.** The stat cards open Guardians, Children, and Progress Records filtered to Completed or Unfinished records (`progress.index?status=completed|unfinished`, validated by `ProgressIndexRequest`; also selectable on the Progress Records page). Needs Attention items open the evaluation (pending) or the record (in progress), and each Recent Evaluations row has a ⋮ menu (View Record, Child Profile, Add Evaluation).
+**Dashboard links.** Everything on the dashboard goes by each child's current evaluation, not by `progress_records.status` and `evaluation_number`. The stat cards open Guardians, Children, and Progress Records filtered to Completed or Unfinished records (`progress.index?status=completed|unfinished`, validated by `ProgressIndexRequest`; also selectable on the Progress Records page). Both go by the child's **current evaluation**: Completed means all 7 of its domains are done, and Unfinished is everything else, even though `progress_records.status` stays `in_progress` until all 3 evaluations are done. Needs Attention items open the evaluation (pending) or the record (in progress). An in-progress item shows the child's current evaluation number and how many of its 7 domains are completed. A child whose current evaluation is completed is left out until the next evaluation is started (`App\Services\EvaluationProgressService`, which the Progress pages and the child profile use too). Each Recent Evaluations row has a ⋮ menu (View Record, Child Profile, Add Evaluation).
 
 **Routing rules.**
 
@@ -247,8 +248,9 @@ Recent account activity is on the System Logs page (`/logs`), not the dashboard.
 **Child profile.** `children.show` (`ChildrenController::show` + `App\Services\ChildProfileSummary`) shows a child the teacher owns:
 
 - **Header:** full name, sex, latest overall result, birth date and the linked guardian. View Progress (or Start Evaluation) is a button; Edit, Evaluate, Add Observation and Archive are in the ⋮ menu.
-- **Quick facts:** age today in 30-day months with its ECCD age band, evaluations done (of 3), the latest standard score and the number of skills to practice (`skillsToPractice()`).
-- **ECCD Progress:** one tile per evaluation (date, age at test, standard score, domains scored, result), then the latest scored evaluation's scaled score and Table 6 wording per domain. Scores come from `EccdExpertSystem::compute()`, so they match the progress record page. Only the teacher's active record is used; an archived record shows "not evaluated yet".
+- **Quick facts:** age today in 30-day months with its ECCD age band, evaluations completed (of 3), the latest standard score and the number of skills to practice (`skillsToPractice()`).
+- **ECCD Progress:** the current evaluation's number, status and completed domains (`EvaluationProgressService`, as on the Progress pages and the dashboard), one tile per evaluation (date, age at test, standard score, domains completed, result), then the scaled score and Table 6 wording per domain. An evaluation with nothing saved yet says "Not yet tested", although registering a child already dates the 1st one.
+- **Which results are shown:** the overall result, standard score and domain results come from the latest finished evaluation, and stay until the next one is finished too. A child with no finished evaluation shows the latest scored one. Scores come from `EccdExpertSystem::compute()`, so they match the progress record page. Only the teacher's active record is used; an archived record shows "not evaluated yet".
 - **Details:** personal details, address, education, observation notes (`domain_observations`, escaped), guardian with email-verification status, father, mother and record dates.
 
 Viewing the page is logged as `viewed` on the `Child`.
@@ -304,7 +306,10 @@ To add a tab, add its route under the `settings` prefix (same `auth`, `verified`
 
 - **Names** (people, parents, relationship): letters including ñ and accents, spaces, periods, apostrophes and hyphens, up to 255 characters, e.g. `Ma. Peña-O'Neil`.
 - **Contact numbers** (teacher and guardian): 11 digits starting with `09`. Every contact field has `data-digits-only`, and the script in `resources/js/app.js` (loaded by both layouts) blocks letters and symbols as they're typed and strips them from pasted or autofilled text. The server still validates the format.
-- **Teacher addresses** (registration and Settings → Edit Profile): Barangay, Municipality / City, Province and Region are each required, like the address fields on the guardian and child forms. `FormRules::teacherProfile()` validates them and `FormRules::teacherAttributes()` joins them into the `address` column as "Barangay, Municipality, Province, Region". `FormRules::splitAddress()` splits it back to fill the edit form. Addresses saved before this change get split on their commas, so check the fields when editing them.
+- **Capital letters:** text is saved consistently, however it was typed (`App\Support\Capitalize`, applied by the models' `App\Casts\Capitalized` casts). Names become `Juan Dela Cruz III`. Addresses, schools, occupations and relationships become `Brgy. San Jose`, with acronyms such as `CALABARZON` and `OFW` kept. Comments and notes only get a capital first letter. The official checklist wording is never touched. Fields with `autocapitalize="words"` also show the capitals as soon as you leave them. The migration `2026_12_11_000000_capitalize_saved_text` fixed what was saved before.
+- **Relationship to child:** a dropdown (`<x-relationship-select>`, `FormRules::RELATIONSHIPS`) whose last choice, **Others**, opens a box to type another one.
+- **Addresses:** Barangay, Municipality / City, Province and Region are joined into one `address` column (`FormRules::joinAddress()`). A blank part keeps its place and a comma typed inside a part becomes a space, so `splitAddress()` puts each part back in its own field. Use `formatAddress()` to show an address as text. All four are required for teachers. Addresses saved with a blank part before this change still show in the wrong fields, so check them when editing.
+- **Editing a guardian:** required fields can't be left blank; the middle name and address can be cleared.
 - **Passwords:** 12–72 characters.
 - **Child profile:**
   - The date of birth can't be in the future.
@@ -315,6 +320,8 @@ To add a tab, add its route under the `settings` prefix (same `auth`, `verified`
 - **Browser hints:** inputs carry matching `maxlength`/`min`/`max`/`pattern` attributes, but the server rules are the authority.
 - **Double submits:** the teacher layout blocks double submits of POST forms, so a double-click can't create duplicates.
 - **Progress comments:** a progress comment needs a ✓/— response before it can be saved. This applies on both the create and edit forms.
+- **Evaluation dates:** a new evaluation starts on today's date. (Registering a child also stores that day as the 1st evaluation's date, so it's ignored until something is marked.) An evaluation can't be dated before the one before it, and one with answers can't lose its date.
+- **Which evaluation a form saves:** the one it shows. A finished domain can be corrected until all 7 are done and the next evaluation opens; after that, use Edit Record. An empty form isn't saved, and taking every mark out again puts the evaluation back to Pending.
 
 **Temporary guardian passwords.** On Guardians → Add Guardian the password is optional.
 - **Left empty:** the account gets a random temporary password such as `k7mq-p2rw-z9tx` (`App\Support\TemporaryPassword`), with no look-alike characters such as `l`/`1` or `o`/`0`. It is shown once, in the success banner on the Guardians list, so give it to the guardian then. It is never emailed or logged.
@@ -374,6 +381,8 @@ Both pages get this from `ProgressController::currentRoundProgress()`, so they a
   - **Page 17:** the examiner's notes, written on the ruled lines.
   - **Page 18:** raw and scaled scores, sum, standard score and interpretation.
   - **Pages 19–20:** the scaled-score and standard-score charts, with each score marked × and the marks connected.
+- **Long text:** text that doesn't fit its box is shrunk until it does (`fit()`), so nothing is cut off. Notes stay on the form's ruled lines: smaller text goes two or three lines to a rule. Very long text gets too small to read on paper, so keep comments under about 200 characters and each note under about 1,000.
+- **File name:** named after the child, such as `ECCD-Checklist-Juan-Dela-Cruz.pdf` (`filename()`).
 - **Changing the layout:** the measured positions are constants at the top of the service. If the template images are ever replaced, re-measure them.
 - **File size:** a download is about 4 MB.
 - **Ownership:** only the record's teacher can download it.

@@ -14,7 +14,7 @@
         'Contact Details' => [
             'Email Address' => $user->email,
             'Contact Number' => $teacher->contact_number,
-            'Address' => $teacher->address,
+            'Address' => \App\Support\FormRules::formatAddress($teacher->address),
         ],
         'Account' => [
             'Role' => ucfirst($user->role),

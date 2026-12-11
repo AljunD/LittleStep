@@ -35,17 +35,17 @@
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                         <div class="space-y-2">
                             <label class="text-sm font-semibold text-gray-700">First Name <span class="text-red-500">*</span></label>
-                            <input type="text" maxlength="255" name="first_name" id="childFirst" value="{{ old('first_name') }}" required
+                            <input type="text" autocapitalize="words" maxlength="255" name="first_name" id="childFirst" value="{{ old('first_name') }}" required
                                    class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 border outline-none">
                         </div>
                         <div class="space-y-2">
                             <label class="text-sm font-semibold text-gray-700">Middle Name</label>
-                            <input type="text" maxlength="255" name="middle_name" id="childMiddle" value="{{ old('middle_name') }}" 
+                            <input type="text" autocapitalize="words" maxlength="255" name="middle_name" id="childMiddle" value="{{ old('middle_name') }}" 
                                    class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 border outline-none">
                         </div>
                         <div class="space-y-2">
                             <label class="text-sm font-semibold text-gray-700">Last Name <span class="text-red-500">*</span></label>
-                            <input type="text" maxlength="255" name="last_name" id="childLast" value="{{ old('last_name') }}" required
+                            <input type="text" autocapitalize="words" maxlength="255" name="last_name" id="childLast" value="{{ old('last_name') }}" required
                                    class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 border outline-none">
                         </div>
                     </div>
@@ -72,22 +72,22 @@
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div class="space-y-2">
                                 <label class="text-sm text-gray-600">Barangay</label>
-                                <input type="text" maxlength="255" name="barangay" id="childBarangay" value="{{ old('barangay') }}" 
+                                <input type="text" autocapitalize="words" maxlength="255" name="barangay" id="childBarangay" value="{{ old('barangay') }}" 
                                        class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" placeholder="Barangay">
                             </div>
                             <div class="space-y-2">
                                 <label class="text-sm text-gray-600">Municipality/City</label>
-                                <input type="text" maxlength="255" name="municipality" id="childMunicipality" value="{{ old('municipality') }}" 
+                                <input type="text" autocapitalize="words" maxlength="255" name="municipality" id="childMunicipality" value="{{ old('municipality') }}" 
                                        class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" placeholder="Municipality/City">
                             </div>
                             <div class="space-y-2">
                                 <label class="text-sm text-gray-600">Province</label>
-                                <input type="text" maxlength="255" name="province" id="childProvince" value="{{ old('province') }}" 
+                                <input type="text" autocapitalize="words" maxlength="255" name="province" id="childProvince" value="{{ old('province') }}" 
                                        class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" placeholder="Province">
                             </div>
                             <div class="space-y-2">
                                 <label class="text-sm text-gray-600">Region</label>
-                                <input type="text" maxlength="255" name="region" id="childRegion" value="{{ old('region') }}" 
+                                <input type="text" autocapitalize="words" maxlength="255" name="region" id="childRegion" value="{{ old('region') }}" 
                                        class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" placeholder="Region">
                             </div>
                         </div>
@@ -121,7 +121,7 @@
 
                     <div id="schoolNameField" class="space-y-2 {{ old('is_studying') == 1 ? '' : 'hidden' }}">
                         <label class="text-sm font-semibold text-gray-700">School / Learning Center / Day Care</label>
-                        <input type="text" maxlength="255" name="school_name" id="childSchool" value="{{ old('school_name') }}" 
+                        <input type="text" autocapitalize="words" maxlength="255" name="school_name" id="childSchool" value="{{ old('school_name') }}" 
                                class="w-full border-gray-200 rounded-xl p-3 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition outline-none border" placeholder="School name">
                     </div>
                 </div>
@@ -131,9 +131,9 @@
                     <div class="space-y-6">
                         <h3 class="text-lg font-bold text-gray-900">Father’s Information</h3>
                         <div class="space-y-4">
-                            <input type="text" maxlength="255" name="fathers_name" id="fatherName" value="{{ old('fathers_name') }}" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Full Name">
+                            <input type="text" autocapitalize="words" maxlength="255" name="fathers_name" id="fatherName" value="{{ old('fathers_name') }}" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Full Name">
                             <input type="number" name="fathers_age" min="10" max="120" id="fatherAge" value="{{ old('fathers_age') }}" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Age">
-                            <input type="text" maxlength="255" name="fathers_occupation" id="fatherOccupation" value="{{ old('fathers_occupation') }}" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Occupation">
+                            <input type="text" autocapitalize="words" maxlength="255" name="fathers_occupation" id="fatherOccupation" value="{{ old('fathers_occupation') }}" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Occupation">
 
                             <x-education-select name="fathers_education"  id="fatherEducation" class="w-full border-gray-200 rounded-xl p-3 border outline-none" :value="old('fathers_education')" />
                         </div>
@@ -142,9 +142,9 @@
                     <div class="space-y-6">
                         <h3 class="text-lg font-bold text-gray-900">Mother’s Information</h3>
                         <div class="space-y-4">
-                            <input type="text" maxlength="255" name="mothers_name" id="motherName" value="{{ old('mothers_name') }}" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Full Name">
+                            <input type="text" autocapitalize="words" maxlength="255" name="mothers_name" id="motherName" value="{{ old('mothers_name') }}" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Full Name">
                             <input type="number" name="mothers_age" min="10" max="120" id="motherAge" value="{{ old('mothers_age') }}" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Age">
-                            <input type="text" maxlength="255" name="mothers_occupation" id="motherOccupation" value="{{ old('mothers_occupation') }}" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Occupation">
+                            <input type="text" autocapitalize="words" maxlength="255" name="mothers_occupation" id="motherOccupation" value="{{ old('mothers_occupation') }}" class="w-full border-gray-200 rounded-xl p-3 border outline-none" placeholder="Occupation">
 
                             <x-education-select name="mothers_education"  id="motherEducation" class="w-full border-gray-200 rounded-xl p-3 border outline-none" :value="old('mothers_education')" />
                         </div>
