@@ -178,6 +178,7 @@ class AuthController extends Controller
             'password' => FormRules::password(),
         ]);
 
+        $role = null;
         $status = Password::reset(
             [
                 'token' => $request->token,
@@ -185,17 +186,23 @@ class AuthController extends Controller
                 'password' => $request->password,
                 'password_confirmation' => $request->password_confirmation,
             ],
-            function ($user, $password) use ($passwords) {
+            function ($user, $password) use ($passwords, &$role) {
                 // A reset is how a locked-out or compromised account is recovered, so no existing session is kept.
                 $passwords->change($user, $password);
+                $role = $user->role;
 
                 recordLog('password_reset', 'User', $user->id, 'Password reset.', $user->id);
             }
         );
 
-        return $status === Password::PASSWORD_RESET
-            ? redirect()->route('login')->with('status', 'Password reset successfully! You may now log in.')
-            : back()->withErrors(['email' => [__($status)]])->onlyInput('email');
+        if ($status !== Password::PASSWORD_RESET) {
+            return back()->withErrors(['email' => [__($status)]])->onlyInput('email');
+        }
+
+        // Guardians sign in only in the app, so the teachers' sign-in page would turn them away.
+        return $role === 'guardian'
+            ? redirect()->route('guardian.password.changed')
+            : redirect()->route('login')->with('status', 'Password reset successfully! You may now log in.');
     }
 
     public function verify(Request $request)

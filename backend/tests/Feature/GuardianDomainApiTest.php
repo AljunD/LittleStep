@@ -68,12 +68,12 @@ class GuardianDomainApiTest extends TestCase
         ]);
     }
 
-    private function recordResult(ProgressRecord $record, EccdChecklistItem $item, string $present, ?string $comments = null): void
+    private function recordResult(ProgressRecord $record, EccdChecklistItem $item, string $present, ?string $comments = null, int $round = 1): void
     {
         $domain = Domain::create([
             'progress_record_id' => $record->id,
             'checklist_item_id' => $item->id,
-            'evaluation_round' => 1,
+            'evaluation_round' => $round,
             'status' => 'completed',
         ]);
         DomainResult::create([
@@ -154,5 +154,41 @@ class GuardianDomainApiTest extends TestCase
             ->assertJsonPath('progress.recent_activity.2.domain', 'self_help')
             ->assertJsonPath('progress.recent_activity.2.last_updated_at', null)
             ->assertJsonPath('progress.rounds.1.domains.social_emotional.label', 'Social-Emotional');
+    }
+
+    public function test_dashboard_tells_when_each_evaluation_last_got_results(): void
+    {
+        $this->freezeSecond();
+        [$user, $child] = $this->createGuardianWithChild('guardian@example.com');
+        $record = $this->createProgressRecord($child);
+        $grossItem = EccdChecklistItem::create(['domain' => 'gross_motor', 'activity' => 'Climbs on chair', 'item_number' => 1]);
+        $fineItem = EccdChecklistItem::create(['domain' => 'fine_motor', 'activity' => 'Uses fingers to pick up', 'item_number' => 1]);
+
+        $this->recordResult($record, $grossItem, 'check');
+        $firstEvaluation = now()->toIso8601String();
+        $this->travel(5)->days();
+        $this->recordResult($record, $grossItem, 'hyphen', null, 2);
+        $secondEvaluation = now()->toIso8601String();
+
+        // Saving a form leaves a row without results for every skill that was not marked: nothing to report about those.
+        $this->travel(5)->days();
+        $unmarked = ['progress_record_id' => $record->id, 'checklist_item_id' => $fineItem->id, 'status' => 'pending'];
+        Domain::create($unmarked + ['evaluation_round' => 2]);
+        Domain::create($unmarked + ['evaluation_round' => 3]);
+
+        Sanctum::actingAs($user, ['*']);
+
+        $this->getJson("/api/v1/guardian/children/{$child->id}/dashboard")
+            ->assertOk()
+            ->assertJsonPath('progress.rounds.1.last_updated_at', $firstEvaluation)
+            ->assertJsonPath('progress.rounds.2.last_updated_at', $secondEvaluation)
+            ->assertJsonPath('progress.rounds.3.last_updated_at', null)
+            ->assertJsonPath('progress.recent_activity.0.domain', 'gross_motor')
+            ->assertJsonPath('progress.recent_activity.0.last_updated_at', $secondEvaluation)
+            ->assertJsonPath('progress.recent_activity.1.last_updated_at', null);
+
+        $this->getJson("/api/v1/guardian/children/{$child->id}/domains/fine_motor")
+            ->assertOk()
+            ->assertJsonPath('progress.last_updated_at', null);
     }
 }

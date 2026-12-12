@@ -41,9 +41,9 @@ class GuardianPasswordApiTest extends TestCase
         ]);
     }
 
-    private function login(string $password): TestResponse
+    private function login(string $password, array $extra = []): TestResponse
     {
-        return $this->postJson('/api/v1/guardian/login', ['email' => 'guardian@example.com', 'password' => $password]);
+        return $this->postJson('/api/v1/guardian/login', ['email' => 'guardian@example.com', 'password' => $password] + $extra);
     }
 
     private function changePassword(string $token, array $data): TestResponse
@@ -58,6 +58,31 @@ class GuardianPasswordApiTest extends TestCase
         $this->user->forceFill(['must_change_password' => false])->save();
 
         $this->login(self::TEMPORARY_PASSWORD)->assertOk()->assertJsonPath('must_change_password', false);
+    }
+
+    public function test_a_sign_in_lasts_12_hours_or_30_days_with_remember_me(): void
+    {
+        $this->freezeSecond();
+
+        $normal = $this->login(self::TEMPORARY_PASSWORD, ['remember' => false])
+            ->assertOk()->assertJsonPath('expires_at', now()->addHours(12)->toIso8601String())->json('token');
+        $remembered = $this->login(self::TEMPORARY_PASSWORD, ['remember' => true])
+            ->assertOk()->assertJsonPath('expires_at', now()->addDays(30)->toIso8601String())->json('token');
+        $this->login(self::TEMPORARY_PASSWORD)->assertJsonPath('expires_at', now()->addHours(12)->toIso8601String());
+        $this->login(self::TEMPORARY_PASSWORD, ['remember' => 'sometimes'])->assertUnprocessable()->assertJsonValidationErrors('remember');
+
+        foreach ([
+            [11, $normal, 200],
+            [13, $normal, 401],
+            [13, $remembered, 200],
+            [29 * 24, $remembered, 200],
+            [31 * 24, $remembered, 401],
+        ] as [$hours, $token, $status]) {
+            $this->travelBack();
+            $this->travel($hours)->hours();
+            $this->app['auth']->forgetGuards();
+            $this->withToken($token)->getJson('/api/v1/guardian/profile')->assertStatus($status);
+        }
     }
 
     public function test_the_old_shared_default_password_is_not_special_any_more(): void

@@ -7,8 +7,9 @@ import {
   StatusBar,
   ScrollView,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BottomMenu } from "../../components/bottom-menu";
 import { DarkColors, Layout } from "../../constants/theme";
 import { useAppTheme } from "../../hooks/use-app-theme";
 import { readDevicePreference, writeDevicePreference } from "../../services/device-preferences";
@@ -22,12 +23,12 @@ const COLORS = {
   green: "#365C55",
   paleGreen: "#EEF5F1",
   gray: "#858D91",
-  inactive: "#C5CBCD",
   border: "#EDF0EF",
   infoBackground: "#F4F8F6",
   teal: "#00A9C7",
 };
 
+/** Not linked from the Profile until the app has a Filipino translation. */
 export default function LanguageScreen({
   navigation,
   route,
@@ -60,13 +61,6 @@ export default function LanguageScreen({
   };
 
   const languages = LANGUAGES;
-
-  const goTo = (screen: string) => {
-    navigation.navigate(
-      screen,
-      student ? { student } : undefined
-    );
-  };
 
   return (
     <View style={[styles.container, isDark && darkStyles.container]}>
@@ -181,54 +175,7 @@ export default function LanguageScreen({
         </Text>
       </ScrollView>
 
-      <View
-        style={[
-          styles.bottomNav,
-          isDark && darkStyles.bottomNav,
-          { paddingBottom: Math.max(insets.bottom, 8) },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => goTo("Dashboard")}
-        >
-          <Ionicons
-            name="home-outline"
-            size={23}
-            color={isDark ? DarkColors.textMuted : COLORS.inactive}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>Home</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => goTo("ECCDChecklist")}
-        >
-          <Ionicons
-            name="clipboard-outline"
-            size={23}
-            color={isDark ? DarkColors.textMuted : COLORS.inactive}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>ECCD Checklist</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => goTo("Profile")}
-        >
-          <Ionicons
-            name="person"
-            size={23}
-            color={isDark ? DarkColors.accent : "#337D73"}
-          />
-          <Text style={[styles.navText, styles.activeNavText, isDark && darkStyles.activeNavText]}>
-            Profile
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <BottomMenu active="Profile" student={student} />
     </View>
   );
 }
@@ -377,37 +324,6 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: COLORS.border,
   },
-
-  bottomNav: {
-    minHeight: 72,
-    backgroundColor: COLORS.background,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingTop: 9,
-  },
-
-  navItem: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 3,
-  },
-
-  navText: {
-    fontSize: 10,
-    color: "#B9BEC0",
-    marginTop: 4,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-
-  activeNavText: {
-    color: "#337D73",
-    fontWeight: "800",
-  },
 });
 
 const darkStyles = StyleSheet.create({
@@ -450,14 +366,5 @@ const darkStyles = StyleSheet.create({
 
   divider: {
     backgroundColor: DarkColors.border,
-  },
-
-  bottomNav: {
-    backgroundColor: DarkColors.surface,
-    borderTopColor: DarkColors.border,
-  },
-
-  activeNavText: {
-    color: DarkColors.accent,
   },
 });

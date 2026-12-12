@@ -88,6 +88,8 @@ class GuardianController extends Controller
 
         $child = $guardian->children()->findOrFail($id);
         $progressRecord = $this->latestProgressRecord($child);
+        $domainRows = $progressRecord ? $this->domainRows($progressRecord) : collect();
+        $roundLastUpdated = $this->lastUpdatedByRound($domainRows);
 
         $rounds = [];
         foreach (self::ROUNDS as $round) {
@@ -103,6 +105,7 @@ class GuardianController extends Controller
                 'standard_score' => $computed['standard_score'] ?? null,
                 'standard_score_label' => $computed['standard_score_label'] ?? null,
                 'interpretation' => $computed['interpretation']['overall'] ?? null,
+                'last_updated_at' => $roundLastUpdated[$round]?->toIso8601String(),
                 'domains' => [],
             ];
 
@@ -115,7 +118,6 @@ class GuardianController extends Controller
             }
         }
 
-        $domainRows = $progressRecord ? $this->domainRows($progressRecord) : collect();
         $lastUpdated = $this->lastUpdatedByDomain($domainRows);
 
         $recentActivity = array_map(
@@ -278,17 +280,28 @@ class GuardianController extends Controller
 
     private function lastUpdatedByDomain(Collection $domainRows): array
     {
-        $lastUpdated = array_fill_keys(array_keys(self::DOMAIN_LABELS), null);
+        return $this->lastUpdatedBy($domainRows, array_keys(self::DOMAIN_LABELS), fn ($row) => $row->checklistItem?->domain);
+    }
+
+    private function lastUpdatedByRound(Collection $domainRows): array
+    {
+        return $this->lastUpdatedBy($domainRows, self::ROUNDS, fn ($row) => $row->evaluation_round);
+    }
+
+    /** When results were last recorded under each key. Skills the teacher left unmarked have a row too, so those don't count. */
+    private function lastUpdatedBy(Collection $domainRows, array $keys, callable $keyOf): array
+    {
+        $lastUpdated = array_fill_keys($keys, null);
 
         foreach ($domainRows as $row) {
-            $domainKey = $row->checklistItem?->domain;
-            if (! array_key_exists($domainKey ?? '', $lastUpdated)) {
+            $key = $keyOf($row) ?? '';
+            if ($row->results->isEmpty() || ! array_key_exists($key, $lastUpdated)) {
                 continue;
             }
 
             foreach ([$row->updated_at, ...$row->results->pluck('updated_at')] as $time) {
-                if ($time !== null && ($lastUpdated[$domainKey] === null || $time->gt($lastUpdated[$domainKey]))) {
-                    $lastUpdated[$domainKey] = $time;
+                if ($time !== null && ($lastUpdated[$key] === null || $time->gt($lastUpdated[$key]))) {
+                    $lastUpdated[$key] = $time;
                 }
             }
         }

@@ -1,12 +1,9 @@
-
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   View,
   Text,
   StyleSheet,
   ImageBackground,
-  Image,
   TouchableOpacity,
   StatusBar,
   Platform,
@@ -14,56 +11,32 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { CommonActions, useIsFocused } from "@react-navigation/native";
+import { ChildPhoto } from "../components/child-photo";
 import { PasswordReminder } from "../components/password-reminder";
+import { EmptyState, ErrorState, LoadingState } from "../components/screen-state";
 import { DarkColors, Layout } from "../constants/theme";
+import { useApiResource } from "../hooks/use-api-resource";
 import { useAppTheme } from "../hooks/use-app-theme";
+import { useLogout } from "../hooks/use-logout";
+import { fullName } from "../services/format";
 import {
   dismissPasswordReminder,
-  getGuardianApiErrorMessage,
   getGuardianChildren,
-  getGuardianChildPhotoSource,
   GuardianChild,
-  GuardianPhotoSource,
   shouldShowPasswordReminder,
 } from "../services/guardianApi";
+import { toStudent } from "../services/student";
 
-async function fetchStudentData(): Promise<{
-  children: GuardianChild[];
-  photoSources: Record<number, GuardianPhotoSource>;
-}> {
-  const children = await getGuardianChildren();
-  const photoEntries = await Promise.all(children.map(async (child) => {
-    if (!child.photo_url) {
-      return null;
-    }
-
-    const photoSource = await getGuardianChildPhotoSource(child.photo_url).catch(() => null);
-    return photoSource ? [child.id, photoSource] as const : null;
-  }));
-
-  return {
-    children,
-    photoSources: Object.fromEntries(photoEntries.filter((entry) => entry !== null)),
-  };
-}
-
-export default function SelectStudentScreen({ navigation }: any) {
+export default function SelectStudentScreen({ navigation, route }: any) {
   const { isDark } = useAppTheme();
   const { height } = useWindowDimensions();
   const compact = height < Layout.compactHeight;
-  const [students, setStudents] = useState<GuardianChild[]>([]);
-  const [photoSources, setPhotoSources] = useState<Record<number, GuardianPhotoSource>>({});
-  const [loading, setLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [showPasswordReminder, setShowPasswordReminder] = useState(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      setShowPasswordReminder(shouldShowPasswordReminder());
-    }, []),
-  );
+  const isFocused = useIsFocused();
+  const { askToLogOut, logoutDialog } = useLogout();
+  const children = useApiResource(getGuardianChildren);
+  const [showPasswordReminder, setShowPasswordReminder] = useState(shouldShowPasswordReminder);
 
   const closePasswordReminder = (openChangePassword: boolean) => {
     dismissPasswordReminder();
@@ -73,46 +46,92 @@ export default function SelectStudentScreen({ navigation }: any) {
     }
   };
 
-  const loadStudents = useCallback(async () => {
-    setLoading(true);
-    setErrorMessage(null);
-
-    try {
-      const studentData = await fetchStudentData();
-      setStudents(studentData.children);
-      setPhotoSources(studentData.photoSources);
-    } catch (error) {
-      setErrorMessage(getGuardianApiErrorMessage(error));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // With one child there is nothing to choose, unless the guardian came here through Switch Student.
+  const onlyChild = children.data?.length === 1 && !route?.params?.choose && !showPasswordReminder
+    ? children.data[0]
+    : null;
 
   useEffect(() => {
-    let isMounted = true;
+    if (onlyChild && isFocused && navigation.isFocused()) {
+      navigation.replace("Dashboard", { student: toStudent(onlyChild) });
+    }
+  }, [isFocused, navigation, onlyChild]);
 
-    fetchStudentData()
-      .then((studentData) => {
-        if (isMounted) {
-          setStudents(studentData.children);
-          setPhotoSources(studentData.photoSources);
-        }
-      })
-      .catch((error: unknown) => {
-        if (isMounted) {
-          setErrorMessage(getGuardianApiErrorMessage(error));
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setLoading(false);
-        }
-      });
+  // Closes the previous child's screens, so Back from the Dashboard returns here.
+  const openDashboard = (child: GuardianChild) => {
+    navigation.dispatch((state: any) => CommonActions.reset({
+      ...state,
+      routes: [
+        state.routes.find((entry: any) => entry.name === "SelectStudent"),
+        { name: "Dashboard", params: { student: toStudent(child) } },
+      ],
+      index: 1,
+    }));
+  };
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const renderChildren = () => {
+    if (children.loading || onlyChild) {
+      return (
+        <View style={[styles.stateCard, isDark && darkStyles.surface]}>
+          <LoadingState message="Loading your children..." />
+        </View>
+      );
+    }
+
+    if (!children.data) {
+      return (
+        <View style={[styles.stateCard, isDark && darkStyles.surface]}>
+          <ErrorState
+            message={children.error ?? "Your children could not be loaded."}
+            onRetry={children.retry}
+          />
+        </View>
+      );
+    }
+
+    if (children.data.length === 0) {
+      return (
+        <View style={styles.emptyContainer}>
+          <EmptyState
+            icon="people-outline"
+            title="No child linked yet"
+            message="Ask your child's teacher to add your child to this account, then check again."
+          />
+          <TouchableOpacity
+            style={styles.checkAgainButton}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            onPress={children.retry}
+          >
+            <Text style={styles.checkAgainText}>Check again</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    return children.data.map((child) => (
+      <TouchableOpacity
+        key={child.id}
+        style={[styles.studentCard, isDark && darkStyles.surface]}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        onPress={() => openDashboard(child)}
+      >
+        <ChildPhoto photoUrl={child.photo_url} name={fullName(child)} size={55} borderRadius={28} />
+
+        <View style={styles.studentInfo}>
+          <Text style={[styles.studentName, isDark && darkStyles.text]}>{fullName(child)}</Text>
+          <Text style={[styles.progress, isDark && darkStyles.mutedText]}>View Progress Records</Text>
+        </View>
+
+        <Ionicons
+          name="chevron-forward"
+          size={22}
+          color={isDark ? DarkColors.textMuted : "#98A29F"}
+        />
+      </TouchableOpacity>
+    ));
+  };
 
   return (
     <View style={[styles.container, isDark && darkStyles.container]}>
@@ -125,9 +144,34 @@ export default function SelectStudentScreen({ navigation }: any) {
         style={[styles.background, isDark && darkStyles.container]}
         imageStyle={isDark ? darkStyles.backgroundImage : undefined}
         resizeMode="cover"
+        resizeMethod="resize"
       >
         <SafeAreaView style={styles.safeArea}>
-          <View style={styles.skySpace} />
+          <View style={styles.skySpace}>
+            {navigation.canGoBack() ? (
+              <TouchableOpacity
+                style={[styles.skyButton, isDark && darkStyles.surface]}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                onPress={() => navigation.goBack()}
+              >
+                <Ionicons name="chevron-back" size={22} color={isDark ? DarkColors.text : "#284F47"} />
+              </TouchableOpacity>
+            ) : (
+              <View />
+            )}
+
+            <TouchableOpacity
+              style={[styles.skyButton, isDark && darkStyles.surface]}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              onPress={askToLogOut}
+            >
+              <Ionicons name="log-out-outline" size={19} color={isDark ? DarkColors.text : "#284F47"} />
+              <Text style={[styles.skyButtonText, isDark && darkStyles.text]}>Log Out</Text>
+            </TouchableOpacity>
+          </View>
 
           <View style={styles.header}>
             <Text style={styles.portalLabel}>WELCOME!</Text>
@@ -142,80 +186,7 @@ export default function SelectStudentScreen({ navigation }: any) {
             ]}
             showsVerticalScrollIndicator={false}
           >
-            {loading ? (
-              <View style={styles.stateMessage}>
-                <ActivityIndicator color="#0BA8BD" />
-                <Text style={[styles.stateText, isDark && darkStyles.text]}>Loading your children...</Text>
-              </View>
-            ) : errorMessage ? (
-              <View style={styles.stateMessage}>
-                <Text accessibilityRole="alert" style={[styles.errorText, isDark && darkStyles.danger]}>
-                  {errorMessage}
-                </Text>
-                <TouchableOpacity
-                  style={styles.retryButton}
-                  activeOpacity={0.8}
-                  onPress={() => void loadStudents()}
-                >
-                  <Text style={styles.retryText}>Try again</Text>
-                </TouchableOpacity>
-              </View>
-            ) : students.length === 0 ? (
-              <View style={styles.stateMessage}>
-                <Text style={[styles.stateText, isDark && darkStyles.text]}>
-                  No children are currently linked to your guardian account.
-                </Text>
-              </View>
-            ) : students.map((student) => {
-                const fullName = [
-                  student.first_name,
-                  student.middle_name,
-                  student.last_name,
-                ].filter(Boolean).join(" ");
-                const photoSource = photoSources[student.id];
-
-                return (
-                  <TouchableOpacity
-                    key={student.id}
-                    style={[styles.studentCard, isDark && darkStyles.surface]}
-                    activeOpacity={0.85}
-                    onPress={() =>
-                      navigation.navigate("Dashboard", {
-                        student: {
-                          id: student.id,
-                          name: fullName,
-                          firstName: student.first_name,
-                          lastName: student.last_name,
-                          photo_url: student.photo_url,
-                        },
-                      })
-                    }
-                  >
-                    {photoSource ? (
-                      <Image
-                        source={photoSource}
-                        style={styles.profile}
-                        resizeMode="cover"
-                      />
-                    ) : (
-                      <View style={[styles.profilePlaceholder, isDark && darkStyles.surfaceMuted]}>
-                        <Ionicons name="person" size={25} color={isDark ? DarkColors.icon : "#6C9B91"} />
-                      </View>
-                    )}
-
-                    <View style={styles.studentInfo}>
-                      <Text style={[styles.studentName, isDark && darkStyles.text]}>{fullName}</Text>
-                      <Text style={[styles.progress, isDark && darkStyles.mutedText]}>View Progress Records</Text>
-                    </View>
-
-                    <Ionicons
-                      name="chevron-forward"
-                      size={22}
-                      color={isDark ? DarkColors.textMuted : "#C7C7C7"}
-                    />
-                  </TouchableOpacity>
-                );
-              })}
+            {renderChildren()}
           </ScrollView>
         </SafeAreaView>
       </ImageBackground>
@@ -225,6 +196,8 @@ export default function SelectStudentScreen({ navigation }: any) {
         onChangePassword={() => closePasswordReminder(true)}
         onRemindLater={() => closePasswordReminder(false)}
       />
+
+      {logoutDialog}
     </View>
   );
 }
@@ -244,6 +217,26 @@ const styles = StyleSheet.create({
   },
   skySpace: {
     height: 65,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+  },
+  skyButton: {
+    minWidth: 44,
+    height: 44,
+    borderRadius: 22,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "rgba(255, 255, 255, 0.88)",
+  },
+  skyButtonText: {
+    color: "#284F47",
+    fontSize: 14,
+    fontWeight: "700",
   },
   header: {
     backgroundColor: "#0BA8BD",
@@ -284,6 +277,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 18,
+    paddingVertical: 14,
     marginBottom: 24,
     ...Platform.select({
       web: { boxShadow: "0px 5px 8px rgba(0, 0, 0, 0.16)" },
@@ -296,23 +290,10 @@ const styles = StyleSheet.create({
       },
     }),
   },
-  profile: {
-    width: 55,
-    height: 55,
-    borderRadius: 28,
-    marginRight: 15,
-  },
-  profilePlaceholder: {
-    width: 55,
-    height: 55,
-    borderRadius: 28,
-    marginRight: 15,
-    backgroundColor: "#E7EFEB",
-    alignItems: "center",
-    justifyContent: "center",
-  },
   studentInfo: {
     flex: 1,
+    marginLeft: 15,
+    marginRight: 8,
   },
   studentName: {
     color: "#222222",
@@ -321,37 +302,31 @@ const styles = StyleSheet.create({
     marginBottom: 5,
   },
   progress: {
-    color: "#B8B8B8",
-    fontSize: 11,
+    color: "#66756F",
+    fontSize: 13,
   },
-  stateMessage: {
+  stateCard: {
+    width: "76%",
+    maxWidth: Layout.maxFormWidth,
+    borderRadius: 18,
+    backgroundColor: "#FFFFFF",
+  },
+  emptyContainer: {
+    width: "76%",
+    maxWidth: Layout.maxFormWidth,
+    gap: 14,
+  },
+  checkAgainButton: {
+    height: 47,
+    borderRadius: 25,
+    backgroundColor: "#0BA8BD",
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 32,
-    gap: 12,
   },
-  stateText: {
-    color: "#555555",
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
-  },
-  errorText: {
-    color: "#B42318",
-    fontSize: 13,
-    lineHeight: 19,
-    textAlign: "center",
-  },
-  retryButton: {
-    backgroundColor: "#0BA8BD",
-    borderRadius: 20,
-    paddingHorizontal: 22,
-    paddingVertical: 10,
-  },
-  retryText: {
+  checkAgainText: {
     color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "700",
+    fontSize: 15,
+    fontWeight: "800",
   },
 });
 
@@ -368,19 +343,11 @@ const darkStyles = StyleSheet.create({
     backgroundColor: DarkColors.surface,
   },
 
-  surfaceMuted: {
-    backgroundColor: DarkColors.surfaceMuted,
-  },
-
   text: {
     color: DarkColors.text,
   },
 
   mutedText: {
     color: DarkColors.textMuted,
-  },
-
-  danger: {
-    color: DarkColors.danger,
   },
 });

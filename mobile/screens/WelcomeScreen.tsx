@@ -12,7 +12,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { StackNavigationProp } from "@react-navigation/stack";
 import { DarkColors, Layout } from "../constants/theme";
 import { ECCD_DOMAINS } from "../constants/eccd-domains";
@@ -81,7 +81,6 @@ export default function WelcomeScreen({ navigation }: Props) {
 
   const goTo = (next: number) => {
     scrollRef.current?.scrollTo({ x: next * width, animated: true });
-    setIndex(next);
   };
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -184,7 +183,7 @@ export default function WelcomeScreen({ navigation }: Props) {
                 onPress={() => goTo(dotIndex)}
                 accessibilityRole="button"
                 accessibilityLabel={`Go to page ${dotIndex + 1}`}
-                accessibilityState={{ selected: dotIndex === index }}
+                aria-selected={dotIndex === index}
                 hitSlop={8}
               >
                 <View

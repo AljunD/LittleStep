@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback } from "react";
 import {
   RefreshControl,
   ScrollView,
@@ -9,21 +9,17 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DarkColors, Layout } from "../constants/theme";
 import { ECCD_DOMAINS } from "../constants/eccd-domains";
+import { evaluationName, ROUND_LABELS } from "../constants/evaluations";
 import { useAppTheme } from "../hooks/use-app-theme";
 import { useApiResource } from "../hooks/use-api-resource";
-import { EmptyState, ErrorState, LoadingState } from "../components/screen-state";
+import { BottomMenu } from "../components/bottom-menu";
+import { EmptyState, ErrorState, LoadingState, RefreshNotice } from "../components/screen-state";
 import { formatDate } from "../services/format";
 import { getGuardianChildInsights, GuardianApiError, standardScoreText } from "../services/guardianApi";
-
-const ROUND_LABELS: Record<number, string> = {
-  1: "1st Eval",
-  2: "2nd Eval",
-  3: "3rd Eval",
-};
 
 export default function InsightsScreen({ navigation, route }: any) {
   const insets = useSafeAreaInsets();
@@ -33,7 +29,6 @@ export default function InsightsScreen({ navigation, route }: any) {
 
   const student = route?.params?.student;
   const studentId: unknown = student?.id;
-  const [selectedRound, setSelectedRound] = useState<number | null>(null);
 
   const loadInsights = useCallback(() => {
     if (typeof studentId !== "number") {
@@ -45,8 +40,7 @@ export default function InsightsScreen({ navigation, route }: any) {
   const insights = useApiResource(loadInsights);
 
   const iconColor = isDark ? DarkColors.icon : "#365C55";
-  const navIconColor = isDark ? DarkColors.textMuted : "#89918F";
-  const childName = insights.data?.child.first_name ?? student?.first_name ?? "your child";
+  const childName = insights.data?.child.first_name ?? student?.firstName ?? "your child";
 
   const renderBody = () => {
     if (insights.loading && !insights.data) {
@@ -73,14 +67,17 @@ export default function InsightsScreen({ navigation, route }: any) {
       );
     }
 
-    const fallbackRound = insights.data.latest_round ?? rounds[rounds.length - 1].round;
-    const explanation = rounds.find((entry) => entry.round === (selectedRound ?? fallbackRound))
+    // Opens with the latest finished evaluation, so a result doesn't disappear when the next one starts.
+    const explanation = rounds.find((entry) => entry.round === route?.params?.round)
+      ?? [...rounds].reverse().find((entry) => entry.scored_domains === ECCD_DOMAINS.length)
       ?? rounds[rounds.length - 1];
     const standardScore = standardScoreText(explanation);
     const skillGroups = ECCD_DOMAINS.filter((domain) => skills[domain.key]?.items.length);
 
     return (
       <>
+        <RefreshNotice message={insights.error} onRetry={insights.retry} />
+
         {rounds.length > 1 && (
           <View style={[styles.roundTabs, isDark && darkStyles.card]} accessibilityRole="tablist">
             {rounds.map((entry) => {
@@ -92,8 +89,8 @@ export default function InsightsScreen({ navigation, route }: any) {
                   style={[styles.roundTab, selected && styles.roundTabSelected, selected && isDark && darkStyles.roundTabSelected]}
                   activeOpacity={0.8}
                   accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                  onPress={() => setSelectedRound(entry.round)}
+                  aria-selected={selected}
+                  onPress={() => navigation.setParams({ round: entry.round })}
                 >
                   <Text style={[styles.roundTabTitle, isDark && darkStyles.mutedText, selected && styles.roundTabTitleSelected, selected && isDark && darkStyles.text]}>
                     {ROUND_LABELS[entry.round]}
@@ -109,7 +106,7 @@ export default function InsightsScreen({ navigation, route }: any) {
 
         <View style={[styles.summaryCard, isDark && darkStyles.card]}>
           <Text style={[styles.summaryLabel, isDark && darkStyles.mutedText]}>
-            {ROUND_LABELS[explanation.round].replace(" Eval", " evaluation")}
+            {evaluationName(explanation.round)}
             {explanation.age ? ` · Age ${explanation.age.label}` : ""}
           </Text>
           {standardScore !== null ? (
@@ -128,7 +125,7 @@ export default function InsightsScreen({ navigation, route }: any) {
             </>
           ) : (
             <Text style={[styles.summaryOverall, isDark && darkStyles.accentText]}>
-              {explanation.scored_domains} of 7 areas scored so far
+              {explanation.scored_domains} of {ECCD_DOMAINS.length} areas scored so far
             </Text>
           )}
         </View>
@@ -171,13 +168,17 @@ export default function InsightsScreen({ navigation, route }: any) {
                 activeOpacity={0.75}
                 accessibilityRole="button"
                 accessibilityLabel={`${domain.title}: ${result.interpretation ?? "not scored yet"}`}
-                onPress={() => navigation.navigate("Domain", { student, domainKey: domain.key })}
+                onPress={() => navigation.navigate("Domain", {
+                  student,
+                  domainKey: domain.key,
+                  round: explanation.round,
+                })}
               >
                 <View style={[styles.areaIcon, { backgroundColor: domain.color }]}>
                   <Ionicons name={domain.icon} size={18} color="#365C55" />
                 </View>
                 <View style={styles.areaText}>
-                  <Text style={[styles.areaTitle, isDark && darkStyles.text]} numberOfLines={1}>{domain.title}</Text>
+                  <Text style={[styles.areaTitle, isDark && darkStyles.text]} numberOfLines={2}>{domain.title}</Text>
                   <Text style={[styles.areaMeta, isDark && darkStyles.mutedText]}>
                     ✓ {result.items_present} of {result.items_total} skills · {result.items_answered < result.items_total
                       ? `${result.items_answered}/${result.items_total} checked`
@@ -187,7 +188,7 @@ export default function InsightsScreen({ navigation, route }: any) {
                     {result.interpretation ?? "Not scored yet"}
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={navIconColor} />
+                <Ionicons name="chevron-forward" size={18} color={isDark ? DarkColors.textMuted : "#89918F"} />
               </TouchableOpacity>
             );
           })}
@@ -213,7 +214,7 @@ export default function InsightsScreen({ navigation, route }: any) {
                   <View style={styles.areaText}>
                     <Text style={[styles.areaTitle, isDark && darkStyles.text]}>{domain.title}</Text>
                     <Text style={[styles.areaMeta, isDark && darkStyles.mutedText]}>
-                      Not yet observed in the {ROUND_LABELS[group.round].replace(" Eval", " evaluation")}
+                      Not yet observed in the {evaluationName(group.round)}
                     </Text>
                   </View>
                 </View>
@@ -279,20 +280,7 @@ export default function InsightsScreen({ navigation, route }: any) {
         {renderBody()}
       </ScrollView>
 
-      <View style={[styles.bottomNav, isDark && darkStyles.bottomNav, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <TouchableOpacity style={styles.navItem} activeOpacity={0.7} onPress={() => navigation.navigate("Dashboard", { student })}>
-          <Ionicons name="home" size={23} color={isDark ? DarkColors.accent : "#365C55"} />
-          <Text style={[styles.navText, styles.activeNavText, isDark && darkStyles.activeNavText]}>Home</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} activeOpacity={0.7} onPress={() => navigation.navigate("ECCDChecklist", { student })}>
-          <Ionicons name="clipboard-outline" size={23} color={navIconColor} />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>ECCD Checklist</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.navItem} activeOpacity={0.7} onPress={() => navigation.navigate("Profile", { student })}>
-          <Ionicons name="person-outline" size={23} color={navIconColor} />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>Profile</Text>
-        </TouchableOpacity>
-      </View>
+      <BottomMenu active="Dashboard" student={student} />
     </View>
   );
 }
@@ -348,7 +336,7 @@ const styles = StyleSheet.create({
   pageDescription: {
     fontSize: 14,
     lineHeight: 21,
-    color: "#858D91",
+    color: "#66756F",
     marginBottom: 18,
   },
 
@@ -374,7 +362,7 @@ const styles = StyleSheet.create({
   roundTabTitle: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#7B8783",
+    color: "#66756F",
   },
 
   roundTabTitleSelected: {
@@ -382,8 +370,8 @@ const styles = StyleSheet.create({
   },
 
   roundTabDate: {
-    fontSize: 11,
-    color: "#98A29F",
+    fontSize: 12,
+    color: "#66756F",
     marginTop: 2,
   },
 
@@ -419,7 +407,7 @@ const styles = StyleSheet.create({
 
   summaryCaption: {
     fontSize: 12,
-    color: "#858D91",
+    color: "#66756F",
   },
 
   summaryOverall: {
@@ -536,7 +524,7 @@ const styles = StyleSheet.create({
 
   areaMeta: {
     fontSize: 12,
-    color: "#858D91",
+    color: "#66756F",
     marginTop: 2,
   },
 
@@ -571,39 +559,9 @@ const styles = StyleSheet.create({
   disclaimer: {
     fontSize: 12,
     lineHeight: 18,
-    color: "#858D91",
+    color: "#66756F",
     marginTop: 6,
     textAlign: "center",
-  },
-
-  bottomNav: {
-    minHeight: 68,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#EDF0EF",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingTop: 10,
-    paddingHorizontal: 8,
-  },
-
-  navItem: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-  },
-
-  navText: {
-    fontSize: 11,
-    color: "#89918F",
-    fontWeight: "500",
-  },
-
-  activeNavText: {
-    color: "#365C55",
-    fontWeight: "600",
   },
 });
 
@@ -644,14 +602,5 @@ const darkStyles = StyleSheet.create({
 
   divider: {
     borderTopColor: DarkColors.border,
-  },
-
-  bottomNav: {
-    backgroundColor: DarkColors.surface,
-    borderTopColor: DarkColors.border,
-  },
-
-  activeNavText: {
-    color: DarkColors.accent,
   },
 });

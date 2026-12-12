@@ -6,12 +6,30 @@ const TOKEN_KEY = "littlestep.guardian.access-token";
 const REQUEST_TIMEOUT_MS = 15000;
 const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/gif"];
+// Photos already downloaded during this sign-in, so going back and forth between screens doesn't download them
+// again (slow and costly on mobile data). Memory only, because the server sends photos as "no-store".
+// A replaced photo shows up after PHOTO_CACHE_MS, or at the next sign-in.
+const PHOTO_CACHE_MS = 10 * 60 * 1000;
+const PHOTO_CACHE_LIMIT = 6;
+
+// What guardians read when something goes wrong.
+const MESSAGES = {
+  offline: "Can't connect to LittleStep. Check your internet connection and try again.",
+  slow: "LittleStep is taking too long to answer. Check your internet connection and try again.",
+  serverProblem: "LittleStep is having a problem right now. Please try again in a few minutes.",
+  unreadable: "LittleStep sent something this app can't read. Please try again later.",
+  sessionEnded: "Your session has ended. Please sign in again.",
+  notFound: "This record is no longer available. Ask your child's teacher about it.",
+  tooManyTries: "Too many tries. Please wait a minute and try again.",
+  failed: "That didn't work. Please try again.",
+};
 
 const PASSWORD_CHANGE_KEY = "littlestep.guardian.must-change-password";
 
 let sessionToken: string | null = null;
 let mustChangePassword = false;
 let passwordReminderDismissed = false;
+const photoCache = new Map<string, { photo: Promise<GuardianPhotoSource | null>; savedAt: number }>();
 
 export type GuardianProfile = {
   id: number;
@@ -42,6 +60,7 @@ export type GuardianDashboard = {
       standard_score: number | null;
       standard_score_label?: string | null;
       interpretation: string | null;
+      last_updated_at?: string | null;
       domains: Record<string, {
         label: string;
         raw_score: number | null;
@@ -98,8 +117,8 @@ export type GuardianContact = {
 
 export type GuardianProgressUpdate = {
   child: GuardianChild;
-  domain: string;
-  label: string;
+  round: number;
+  scoredDomains: number;
   updatedAt: string;
 };
 
@@ -359,11 +378,13 @@ async function saveAccessToken(token: string, rememberMe: boolean): Promise<void
     await SecureStore.deleteItemAsync(TOKEN_KEY);
   }
 
+  photoCache.clear();
   sessionToken = token;
 }
 
 export async function clearAccessToken(): Promise<void> {
   sessionToken = null;
+  photoCache.clear();
   mustChangePassword = false;
   passwordReminderDismissed = false;
 
@@ -397,6 +418,10 @@ export function getPrivacyPolicyUrl(): string {
   return new URL("privacy", getApiBaseUrl()).toString();
 }
 
+export function getForgotPasswordUrl(): string {
+  return new URL("auth/forgot-password", getApiBaseUrl()).toString();
+}
+
 export function hasGuardianSession(): boolean {
   return sessionToken !== null;
 }
@@ -411,6 +436,27 @@ export function shouldShowPasswordReminder(): boolean {
 
 export function dismissPasswordReminder(): void {
   passwordReminderDismissed = true;
+}
+
+function failureMessage(status: number, payload: ApiErrorPayload | null): string {
+  if (status === 401 || status === 403) {
+    return MESSAGES.sessionEnded;
+  }
+
+  if (status === 404) {
+    return MESSAGES.notFound;
+  }
+
+  if (status === 429) {
+    return MESSAGES.tooManyTries;
+  }
+
+  if (status >= 500) {
+    return MESSAGES.serverProblem;
+  }
+
+  const serverMessage = payload?.error ?? payload?.message;
+  return typeof serverMessage === "string" ? serverMessage : MESSAGES.failed;
 }
 
 async function requestJson<T>(
@@ -450,15 +496,13 @@ async function requestJson<T>(
     });
     const responseText = await response.text();
     let payload: unknown = null;
+    let readable = true;
 
     if (responseText) {
       try {
         payload = JSON.parse(responseText);
       } catch {
-        throw new GuardianApiError(
-          "The server returned an unreadable response.",
-          response.status,
-        );
+        readable = false;
       }
     }
 
@@ -479,17 +523,12 @@ async function requestJson<T>(
           }
         }
       }
-      let message = "The request could not be completed.";
 
-      if (typeof errorPayload?.error === "string") {
-        message = errorPayload.error;
-      } else if (typeof errorPayload?.message === "string") {
-        message = errorPayload.message;
-      } else if (response.status === 429) {
-        message = "Too many sign-in attempts. Please wait a moment and try again.";
-      }
+      throw new GuardianApiError(failureMessage(response.status, errorPayload), response.status, fieldErrors);
+    }
 
-      throw new GuardianApiError(message, response.status, fieldErrors);
+    if (!readable) {
+      throw new GuardianApiError(MESSAGES.unreadable, response.status);
     }
 
     return payload as T;
@@ -499,12 +538,10 @@ async function requestJson<T>(
     }
 
     if (controller.signal.aborted) {
-      throw new GuardianApiError("The server took too long to respond. Try again.");
+      throw new GuardianApiError(MESSAGES.slow);
     }
 
-    throw new GuardianApiError(
-      "Could not connect to LittleStep. Check your connection and server address.",
-    );
+    throw new GuardianApiError(MESSAGES.offline);
   } finally {
     clearTimeout(timeout);
   }
@@ -517,7 +554,7 @@ export async function loginGuardian(
 ): Promise<GuardianProfile> {
   const response = await requestJson<unknown>("/api/v1/guardian/login", {
     method: "POST",
-    body: { email: email.trim().toLowerCase(), password },
+    body: { email: email.trim().toLowerCase(), password, remember: rememberMe },
     requiresAuth: false,
   });
 
@@ -527,22 +564,14 @@ export async function loginGuardian(
     !response.token ||
     !isGuardianProfile(response.guardian)
   ) {
-    throw new GuardianApiError("The server returned an invalid sign-in response.");
+    throw new GuardianApiError(MESSAGES.unreadable);
   }
 
   try {
     await saveAccessToken(response.token, rememberMe);
   } catch (saveError) {
-    try {
-      await requestJson<{ message: string }>("/api/v1/guardian/logout", {
-        method: "POST",
-        accessToken: response.token,
-      });
-    } catch {
-      throw new GuardianApiError(
-        "Sign-in could not be saved securely, and the server could not confirm token revocation. The token will expire within 12 hours.",
-      );
-    }
+    // Nobody can use this sign-in anymore, so the server is asked to end it. If it can't, it expires by itself.
+    await requestJson("/api/v1/guardian/logout", { method: "POST", accessToken: response.token }).catch(() => undefined);
 
     throw new GuardianApiError(
       saveError instanceof GuardianApiError
@@ -567,7 +596,7 @@ export async function changeGuardianPassword(input: ChangePasswordInput): Promis
   });
 
   if (!isRecord(response) || typeof response.message !== "string") {
-    throw new GuardianApiError("The server returned an invalid response.");
+    throw new GuardianApiError(MESSAGES.unreadable);
   }
 
   await setMustChangePassword(false, false);
@@ -578,7 +607,7 @@ export async function changeGuardianPassword(input: ChangePasswordInput): Promis
 export async function getGuardianProfile(): Promise<GuardianProfile> {
   const profile = await requestJson<unknown>("/api/v1/guardian/profile");
   if (!isGuardianProfile(profile)) {
-    throw new GuardianApiError("The server returned an invalid guardian profile.");
+    throw new GuardianApiError(MESSAGES.unreadable);
   }
 
   return profile;
@@ -610,7 +639,7 @@ export async function getGuardianAccount(): Promise<GuardianAccount> {
     || !isOptionalString(account.address)
     || !isGuardianProfile(account)
   ) {
-    throw new GuardianApiError("The server returned an invalid guardian profile.");
+    throw new GuardianApiError(MESSAGES.unreadable);
   }
 
   return account as GuardianAccount;
@@ -624,7 +653,7 @@ export async function getGuardianChild(childId: number): Promise<GuardianChildDe
     || !CHILD_DETAIL_FIELDS.every((field) => isDisplayValue(child[field]))
     || !isGuardianChild(child)
   ) {
-    throw new GuardianApiError("The server returned invalid child details.");
+    throw new GuardianApiError(MESSAGES.unreadable);
   }
 
   return child as GuardianChildDetails;
@@ -648,25 +677,23 @@ function isGuardianContact(value: unknown): value is GuardianContact {
 export async function getGuardianContacts(): Promise<GuardianContact[]> {
   const contacts = await requestJson<unknown>("/api/v1/guardian/contacts");
   if (!Array.isArray(contacts) || !contacts.every(isGuardianContact)) {
-    throw new GuardianApiError("The server returned invalid contact details.");
+    throw new GuardianApiError(MESSAGES.unreadable);
   }
 
   return contacts;
 }
 
+/** One update per evaluation of each child, newest first. */
 export async function getGuardianProgressUpdates(): Promise<GuardianProgressUpdate[]> {
   const children = await getGuardianChildren();
   const dashboards = await Promise.all(children.map((child) => getGuardianDashboard(child.id)));
 
   return dashboards
-    .flatMap((dashboard) => (dashboard.progress.recent_activity ?? [])
-      .filter((activity) => activity.last_updated_at !== null)
-      .map((activity) => ({
-        child: dashboard.child,
-        domain: activity.domain,
-        label: activity.label,
-        updatedAt: activity.last_updated_at as string,
-      })))
+    .flatMap(({ child, progress }) => Object.entries(progress.rounds).flatMap(([round, result]) => {
+      const updatedAt = result.last_updated_at ?? result.date;
+
+      return updatedAt ? [{ child, round: Number(round), scoredDomains: result.completed_domains, updatedAt }] : [];
+    }))
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
 
@@ -677,7 +704,7 @@ export function isSessionEndedError(error: unknown): boolean {
 export async function getGuardianChildren(): Promise<GuardianChild[]> {
   const children = await requestJson<unknown>("/api/v1/guardian/children");
   if (!Array.isArray(children) || !children.every(isGuardianChild)) {
-    throw new GuardianApiError("The server returned invalid child records.");
+    throw new GuardianApiError(MESSAGES.unreadable);
   }
 
   return children;
@@ -692,8 +719,9 @@ export async function getGuardianDashboard(childId: number): Promise<GuardianDas
     || !isGuardianChild(dashboard.child)
     || !isRecord(dashboard.progress)
     || typeof dashboard.progress.status !== "string"
+    || !isRecord(dashboard.progress.rounds)
   ) {
-    throw new GuardianApiError("The server returned invalid dashboard data.");
+    throw new GuardianApiError(MESSAGES.unreadable);
   }
 
   const recentActivity = dashboard.progress.recent_activity;
@@ -701,7 +729,7 @@ export async function getGuardianDashboard(childId: number): Promise<GuardianDas
     recentActivity !== undefined
     && (!Array.isArray(recentActivity) || !recentActivity.every(isGuardianRecentActivity))
   ) {
-    throw new GuardianApiError("The server returned invalid dashboard data.");
+    throw new GuardianApiError(MESSAGES.unreadable);
   }
 
   return dashboard as GuardianDashboard;
@@ -740,7 +768,7 @@ export async function getGuardianChildDomain(
     || !detail.items.every(isGuardianDomainItem)
     || (detail.skills_to_practice != null && !isGuardianSkillsGroup(detail.skills_to_practice))
   ) {
-    throw new GuardianApiError("The server returned invalid domain data.");
+    throw new GuardianApiError(MESSAGES.unreadable);
   }
 
   return detail as GuardianDomainDetail;
@@ -812,7 +840,7 @@ export async function getGuardianChildInsights(childId: number): Promise<Guardia
     || !isRecord(insights.skills_to_practice)
     || !Object.values(insights.skills_to_practice).every(isGuardianSkillsGroup)
   ) {
-    throw new GuardianApiError("The server returned invalid results data.");
+    throw new GuardianApiError(MESSAGES.unreadable);
   }
 
   return insights as GuardianInsights;
@@ -842,6 +870,39 @@ export async function getGuardianChildPhotoSource(
     throw new GuardianApiError("The child photo URL is outside the trusted server.");
   }
 
+  const cacheKey = imageUrl.href;
+  const cached = photoCache.get(cacheKey);
+  if (cached && Date.now() - cached.savedAt < PHOTO_CACHE_MS) {
+    return cached.photo;
+  }
+
+  // Screens that ask while the download is running share it.
+  const photo = downloadChildPhoto(imageUrl, token);
+  photoCache.delete(cacheKey);
+  photoCache.set(cacheKey, { photo, savedAt: Date.now() });
+  for (const oldest of photoCache.keys()) {
+    if (photoCache.size <= PHOTO_CACHE_LIMIT) {
+      break;
+    }
+    photoCache.delete(oldest);
+  }
+
+  // Keep only photos that loaded: a missing or failed photo is asked for again next time.
+  const forget = () => {
+    if (photoCache.get(cacheKey)?.photo === photo) {
+      photoCache.delete(cacheKey);
+    }
+  };
+  photo.then((source) => {
+    if (!source) {
+      forget();
+    }
+  }, forget);
+
+  return photo;
+}
+
+async function downloadChildPhoto(imageUrl: URL, token: string): Promise<GuardianPhotoSource | null> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -856,7 +917,7 @@ export async function getGuardianChildPhotoSource(
 
     if (response.status === 401 || response.status === 403) {
       await clearAccessToken();
-      throw new GuardianApiError("Your session has ended. Please sign in again.", response.status);
+      throw new GuardianApiError(MESSAGES.sessionEnded, response.status);
     }
 
     if (response.status === 404) {
@@ -875,6 +936,13 @@ export async function getGuardianChildPhotoSource(
     const blob = await response.blob();
     if (blob.size === 0 || blob.size > PHOTO_MAX_BYTES) {
       throw new GuardianApiError("The server returned an invalid child photo.");
+    }
+
+    // On Android, expo/fetch hands over a download that was cut off (weak signal, or the timeout above) as if it
+    // were complete, which would show a half-grey photo. The server always sends the photo's size, so compare.
+    const expectedSize = Number(response.headers.get("Content-Length"));
+    if (Number.isFinite(expectedSize) && expectedSize > 0 && blob.size !== expectedSize) {
+      throw new GuardianApiError("The child photo could not be loaded.");
     }
 
     const dataUri = await readBlobAsDataUri(blob);
@@ -918,13 +986,12 @@ export async function restoreGuardianSession(): Promise<GuardianProfile | null> 
     return null;
   }
 
-  try {
-    const profile = await getGuardianProfile();
-    if (Platform.OS !== "web" && await SecureStore.isAvailableAsync()) {
-      mustChangePassword = await SecureStore.getItemAsync(PASSWORD_CHANGE_KEY).catch(() => null) === "1";
-    }
+  if (Platform.OS !== "web" && await SecureStore.isAvailableAsync()) {
+    mustChangePassword = await SecureStore.getItemAsync(PASSWORD_CHANGE_KEY).catch(() => null) === "1";
+  }
 
-    return profile;
+  try {
+    return await getGuardianProfile();
   } catch (error) {
     if (
       error instanceof GuardianApiError &&

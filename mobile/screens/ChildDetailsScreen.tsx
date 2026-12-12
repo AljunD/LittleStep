@@ -9,15 +9,22 @@ import {
   StatusBar,
   RefreshControl,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DarkColors, Layout } from "../constants/theme";
 import { useAppTheme } from "../hooks/use-app-theme";
 import { useApiResource } from "../hooks/use-api-resource";
-import { ErrorState, LoadingState } from "../components/screen-state";
+import { ErrorState, LoadingState, RefreshNotice } from "../components/screen-state";
 import { ReadOnlyField } from "../components/read-only-field";
 import { getGuardianChild, GuardianApiError } from "../services/guardianApi";
 import { formatDate, fullName } from "../services/format";
+
+const HANDEDNESS: Record<string, string> = {
+  right: "Right",
+  left: "Left",
+  both: "Both",
+  not_yet_established: "Not Yet Established",
+};
 
 const ChildDetailsScreen = ({ navigation, route }: any) => {
   const insets = useSafeAreaInsets();
@@ -43,6 +50,8 @@ const ChildDetailsScreen = ({ navigation, route }: any) => {
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
         >
           <Ionicons name="chevron-back" size={25} color={isDark ? DarkColors.text : "#24483D"} />
         </TouchableOpacity>
@@ -76,6 +85,8 @@ const ChildDetailsScreen = ({ navigation, route }: any) => {
           />
         ) : (
           <>
+            <RefreshNotice message={childResource.error} onRetry={childResource.retry} />
+
             <Text style={[styles.sectionTitle, isDark && darkStyles.text]}>STUDENT INFORMATION</Text>
 
             <ReadOnlyField label="Full Name" value={fullName(child)} />
@@ -85,7 +96,7 @@ const ChildDetailsScreen = ({ navigation, route }: any) => {
                 <ReadOnlyField label="Sex" value={child.sex} />
               </View>
               <View style={styles.halfField}>
-                <ReadOnlyField label="Handedness" value={child.handedness} />
+                <ReadOnlyField label="Handedness" value={HANDEDNESS[child.handedness ?? ""] ?? child.handedness} />
               </View>
             </View>
 

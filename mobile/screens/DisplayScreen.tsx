@@ -8,8 +8,9 @@ import {
   StatusBar,
   ScrollView,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BottomMenu } from "../components/bottom-menu";
 import { DarkColors, Layout } from "../constants/theme";
 import { DisplayMode, useAppTheme } from "../hooks/use-app-theme";
 
@@ -44,7 +45,6 @@ export default function DisplayScreen({ navigation, route }: any) {
   const { mode, setMode, isDark } = useAppTheme();
 
   const student = route?.params?.student;
-  const navIconColor = isDark ? DarkColors.textMuted : "#89918F";
 
   return (
     <View style={[styles.container, isDark && darkStyles.container]}>
@@ -57,6 +57,8 @@ export default function DisplayScreen({ navigation, route }: any) {
           style={styles.backButton}
           onPress={() => navigation.goBack()}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
         >
           <Ionicons
             name="chevron-back"
@@ -91,7 +93,7 @@ export default function DisplayScreen({ navigation, route }: any) {
                   style={styles.optionRow}
                   activeOpacity={0.7}
                   accessibilityRole="radio"
-                  accessibilityState={{ checked: selected }}
+                  aria-checked={selected}
                   onPress={() => setMode(option.mode)}
                 >
                   <View style={[styles.optionIcon, isDark && darkStyles.optionIcon]}>
@@ -136,58 +138,7 @@ export default function DisplayScreen({ navigation, route }: any) {
 
       </ScrollView>
 
-      <View
-        style={[
-          styles.bottomNav,
-          isDark && darkStyles.bottomNav,
-          { paddingBottom: Math.max(insets.bottom, 10) },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() =>
-            navigation.navigate("Dashboard", { student })
-          }
-        >
-          <Ionicons
-            name="home-outline"
-            size={23}
-            color={navIconColor}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.navText]}>Home</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() =>
-            navigation.navigate("ECCDChecklist", { student })
-          }
-        >
-          <Ionicons
-            name="clipboard-outline"
-            size={23}
-            color={navIconColor}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.navText]}>ECCD Checklist</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() =>
-            navigation.navigate("Profile", { student })
-          }
-        >
-          <Ionicons
-            name="person-outline"
-            size={23}
-            color={navIconColor}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.navText]}>Profile</Text>
-        </TouchableOpacity>
-      </View>
+      <BottomMenu active="Profile" student={student} />
     </View>
   );
 }
@@ -228,15 +179,6 @@ const darkStyles = StyleSheet.create({
 
   divider: {
     backgroundColor: DarkColors.border,
-  },
-
-  bottomNav: {
-    backgroundColor: DarkColors.surface,
-    borderTopColor: DarkColors.border,
-  },
-
-  navText: {
-    color: DarkColors.accent,
   },
 });
 
@@ -300,7 +242,7 @@ const styles = StyleSheet.create({
   pageDescription: {
     fontSize: 14,
     lineHeight: 21,
-    color: "#858D91",
+    color: "#66756F",
     marginBottom: 25,
   },
 
@@ -345,7 +287,7 @@ const styles = StyleSheet.create({
   optionDescription: {
     fontSize: 12,
     lineHeight: 18,
-    color: "#858D91",
+    color: "#66756F",
   },
 
   radioOuter: {
@@ -373,48 +315,5 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: "#EDF0EF",
-  },
-
-  infoIcon: {
-    marginRight: 12,
-    marginTop: 1,
-  },
-
-  infoTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#365C55",
-    marginBottom: 6,
-  },
-
-  infoDescription: {
-    fontSize: 13,
-    lineHeight: 20,
-    color: "#667773",
-  },
-
-  bottomNav: {
-    minHeight: 68,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#EDF0EF",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingTop: 10,
-    paddingHorizontal: 8,
-  },
-
-  navItem: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-  },
-
-  navText: {
-    fontSize: 11,
-    color: "#337D73",
-    fontWeight: "500",
   },
 });

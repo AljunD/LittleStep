@@ -41,6 +41,8 @@ export const Layout = {
   maxFormWidth: 380,
   compactHeight: 760,
   smallWidth: 360,
+  // Taller than any phone: a tablet held upright, or a tall browser window.
+  tallHeight: 1000,
 };
 
 export const Fonts = Platform.select({

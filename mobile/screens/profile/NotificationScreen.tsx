@@ -8,27 +8,33 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DarkColors, Layout } from "../../constants/theme";
-import { getEccdDomain } from "../../constants/eccd-domains";
+import { ECCD_DOMAINS } from "../../constants/eccd-domains";
+import { evaluationName } from "../../constants/evaluations";
 import { useAppTheme } from "../../hooks/use-app-theme";
 import { useApiResource } from "../../hooks/use-api-resource";
-import { EmptyState, ErrorState, LoadingState } from "../../components/screen-state";
-import { getGuardianProgressUpdates, GuardianProgressUpdate } from "../../services/guardianApi";
-import { fullName } from "../../services/format";
+import { BottomMenu } from "../../components/bottom-menu";
+import { EmptyState, ErrorState, LoadingState, RefreshNotice } from "../../components/screen-state";
+import { getGuardianProgressUpdates } from "../../services/guardianApi";
+import { formatDate } from "../../services/format";
+import { toStudent } from "../../services/student";
 
-function formatUpdateTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleString(undefined, {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
+function formatUpdateTime(value: string): string {
+  const date = new Date(value);
+
+  if (!value.includes("T") || Number.isNaN(date.getTime())) {
+    return formatDate(value) ?? "";
+  }
+
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 export default function NotificationScreen({ navigation, route }: any) {
@@ -36,21 +42,6 @@ export default function NotificationScreen({ navigation, route }: any) {
   const { isDark } = useAppTheme();
   const student = route?.params?.student;
   const updates = useApiResource(getGuardianProgressUpdates);
-
-  const navIconColor = isDark ? DarkColors.textMuted : "#89918F";
-
-  const openUpdate = (update: GuardianProgressUpdate) => {
-    navigation.navigate("Domain", {
-      student: {
-        id: update.child.id,
-        name: fullName(update.child),
-        firstName: update.child.first_name,
-        lastName: update.child.last_name,
-        photo_url: update.child.photo_url,
-      },
-      domainKey: update.domain,
-    });
-  };
 
   const renderBody = () => {
     if (updates.loading && !updates.data) {
@@ -71,44 +62,61 @@ export default function NotificationScreen({ navigation, route }: any) {
         <EmptyState
           icon="notifications-outline"
           title="No updates yet"
-          message="You'll see an update here each time your child's teacher records new ECCD checklist results."
+          message="You'll see an update here when your child's teacher records an evaluation."
         />
       );
     }
 
     return (
-      <View style={[styles.listCard, isDark && darkStyles.card]}>
-        {updates.data.map((update, index) => {
-          const domain = getEccdDomain(update.domain);
+      <>
+        <RefreshNotice message={updates.error} onRetry={updates.retry} />
 
-          return (
-            <React.Fragment key={`${update.child.id}-${update.domain}`}>
-              {index > 0 && <View style={[styles.divider, isDark && darkStyles.divider]} />}
-              <TouchableOpacity
-                style={styles.updateRow}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                onPress={() => openUpdate(update)}
-              >
-                <View style={[styles.updateIcon, { backgroundColor: domain?.color ?? "#EEF5F1" }]}>
-                  <Ionicons name={domain?.icon ?? "clipboard-outline"} size={20} color="#365C55" />
-                </View>
+        <View style={[styles.listCard, isDark && darkStyles.card]}>
+          {updates.data.map(({ child, round, scoredDomains, updatedAt }, index) => {
+            const isFinished = scoredDomains === ECCD_DOMAINS.length;
 
-                <View style={styles.updateText}>
-                  <Text style={[styles.updateTitle, isDark && darkStyles.text]}>
-                    New {update.label} results for {update.child.first_name}
-                  </Text>
-                  <Text style={[styles.updateTime, isDark && darkStyles.mutedText]}>
-                    {formatUpdateTime(update.updatedAt)}
-                  </Text>
-                </View>
+            return (
+              <React.Fragment key={`${child.id}-${round}`}>
+                {index > 0 && <View style={[styles.divider, isDark && darkStyles.divider]} />}
+                <TouchableOpacity
+                  style={styles.updateRow}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  onPress={() => navigation.navigate("Insights", { student: toStudent(child), round })}
+                >
+                  <View style={[styles.updateIcon, { backgroundColor: isFinished ? "#A8D8B9" : "#F9C96B" }]}>
+                    <Ionicons
+                      name={isFinished ? "checkmark-circle-outline" : "clipboard-outline"}
+                      size={20}
+                      color="#365C55"
+                    />
+                  </View>
 
-                <Ionicons name="chevron-forward" size={19} color={navIconColor} />
-              </TouchableOpacity>
-            </React.Fragment>
-          );
-        })}
-      </View>
+                  <View style={styles.updateText}>
+                    <Text style={[styles.updateTitle, isDark && darkStyles.text]}>
+                      {child.first_name}&apos;s {evaluationName(round)} is {isFinished ? "finished" : "in progress"}
+                    </Text>
+                    {isFinished ? null : (
+                      <Text style={[styles.updateTime, isDark && darkStyles.mutedText]}>
+                        {scoredDomains} of {ECCD_DOMAINS.length} areas scored so far
+                      </Text>
+                    )}
+                    <Text style={[styles.updateTime, isDark && darkStyles.mutedText]}>
+                      {formatUpdateTime(updatedAt)}
+                    </Text>
+                  </View>
+
+                  <Ionicons
+                    name="chevron-forward"
+                    size={19}
+                    color={isDark ? DarkColors.textMuted : "#89918F"}
+                  />
+                </TouchableOpacity>
+              </React.Fragment>
+            );
+          })}
+        </View>
+      </>
     );
   };
 
@@ -149,48 +157,13 @@ export default function NotificationScreen({ navigation, route }: any) {
       >
         <Text style={[styles.pageTitle, isDark && darkStyles.text]}>Teacher updates</Text>
         <Text style={[styles.pageDescription, isDark && darkStyles.mutedText]}>
-          The latest ECCD checklist results recorded for your children, newest first.
+          The evaluations recorded for your children, newest first.
         </Text>
 
         {renderBody()}
       </ScrollView>
 
-      <View
-        style={[
-          styles.bottomNav,
-          isDark && darkStyles.bottomNav,
-          { paddingBottom: Math.max(insets.bottom, 10) },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate("Dashboard", { student })}
-        >
-          <Ionicons name="home-outline" size={23} color={navIconColor} />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>Home</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate("ECCDChecklist", { student })}
-        >
-          <Ionicons name="clipboard-outline" size={23} color={navIconColor} />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>ECCD Checklist</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate("Profile", { student })}
-        >
-          <Ionicons name="person" size={23} color={isDark ? DarkColors.accent : "#365C55"} />
-          <Text style={[styles.navText, styles.activeNavText, isDark && darkStyles.activeNavText]}>
-            Profile
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <BottomMenu active="Profile" student={student} />
     </View>
   );
 }
@@ -254,7 +227,7 @@ const styles = StyleSheet.create({
   pageDescription: {
     fontSize: 14,
     lineHeight: 21,
-    color: "#858D91",
+    color: "#66756F",
     marginBottom: 22,
   },
 
@@ -295,44 +268,14 @@ const styles = StyleSheet.create({
   },
 
   updateTime: {
-    fontSize: 11,
-    color: "#858D91",
-    marginTop: 4,
+    fontSize: 12,
+    color: "#66756F",
+    marginTop: 3,
   },
 
   divider: {
     height: 1,
     backgroundColor: "#EDF0EF",
-  },
-
-  bottomNav: {
-    minHeight: 68,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#EDF0EF",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingTop: 10,
-    paddingHorizontal: 8,
-  },
-
-  navItem: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-  },
-
-  navText: {
-    fontSize: 11,
-    color: "#89918F",
-    fontWeight: "500",
-  },
-
-  activeNavText: {
-    color: "#365C55",
-    fontWeight: "600",
   },
 });
 
@@ -356,14 +299,5 @@ const darkStyles = StyleSheet.create({
 
   divider: {
     backgroundColor: DarkColors.border,
-  },
-
-  bottomNav: {
-    backgroundColor: DarkColors.surface,
-    borderTopColor: DarkColors.border,
-  },
-
-  activeNavText: {
-    color: DarkColors.accent,
   },
 });

@@ -8,6 +8,13 @@ class GuardianAppLink
 
     public static function verifiedLoginUrl(): ?string
     {
+        $url = self::loginUrl();
+
+        return $url === null ? null : $url.(str_contains($url, '?') ? '&' : '?').'verified=1';
+    }
+
+    public static function loginUrl(): ?string
+    {
         $url = trim((string) config('littlestep.guardian_app_login_url'));
         $parts = parse_url($url);
 
@@ -22,6 +29,6 @@ class GuardianAppLink
             return null;
         }
 
-        return $url.(isset($parts['query']) ? '&' : '?').'verified=1';
+        return $url;
     }
 }

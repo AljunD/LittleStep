@@ -63,7 +63,8 @@
             </ul>
             <p class="mt-3">
                 On your phone, the LittleStep app keeps your sign-in only if you choose <em>Remember me</em> (in the phone's secure
-                storage), plus your display and language choices. The app has no advertising and no tracking or analytics tools.
+                storage), plus your display choice and whether you have seen the introduction. The app has no advertising and no
+                tracking or analytics tools.
             </p>
         </section>
 
@@ -94,7 +95,8 @@
             <h2 id="protect" class="text-xl font-bold text-slate-900">5. How we protect it</h2>
             <ul class="mt-3 list-disc space-y-2 pl-5">
                 <li>All connections are encrypted (HTTPS).</li>
-                <li>Every account needs a verified email and a password; app sign-ins expire after 12 hours.</li>
+                <li>Every account needs a verified email and a password; app sign-ins expire after 12 hours, or after 30 days with
+                    <em>Remember me</em>.</li>
                 <li>Children's photos are stored privately and are shown only to their teacher and their parent or guardian.</li>
                 <li>Every request is checked so users can only reach the records they are allowed to see.</li>
                 <li>The database is backed up regularly.</li>

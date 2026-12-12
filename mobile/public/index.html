@@ -28,11 +28,17 @@
         height: 100%;
         flex: 1;
       }
+      /* Shown until the app has loaded, which then replaces it. */
+      #loading {
+        margin: auto;
+        color: #1d4a47;
+        font: 600 16px system-ui, sans-serif;
+      }
     </style>
   </head>
 
   <body>
     <noscript>You need to enable JavaScript to use LittleStep.</noscript>
-    <div id="root"></div>
+    <div id="root"><p id="loading">Loading LittleStep…</p></div>
   </body>
 </html>

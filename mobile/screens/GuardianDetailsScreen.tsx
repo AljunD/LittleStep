@@ -9,12 +9,12 @@ import {
   StatusBar,
   RefreshControl,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DarkColors, Layout } from "../constants/theme";
 import { useAppTheme } from "../hooks/use-app-theme";
 import { useApiResource } from "../hooks/use-api-resource";
-import { ErrorState, LoadingState } from "../components/screen-state";
+import { ErrorState, LoadingState, RefreshNotice } from "../components/screen-state";
 import { ReadOnlyField } from "../components/read-only-field";
 import { getGuardianAccount } from "../services/guardianApi";
 import { fullName } from "../services/format";
@@ -35,6 +35,8 @@ const GuardianDetailsScreen = ({ navigation }: any) => {
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
         >
           <Ionicons name="chevron-back" size={25} color={isDark ? DarkColors.text : "#24483D"} />
         </TouchableOpacity>
@@ -65,6 +67,8 @@ const GuardianDetailsScreen = ({ navigation }: any) => {
           <ErrorState message={account.error ?? "Guardian details could not be loaded."} onRetry={account.retry} />
         ) : (
           <>
+            <RefreshNotice message={account.error} onRetry={account.retry} />
+
             <Text style={[styles.sectionTitle, isDark && darkStyles.text]}>GUARDIAN INFORMATION</Text>
 
             <ReadOnlyField label="Full Name" value={fullName(guardian)} />

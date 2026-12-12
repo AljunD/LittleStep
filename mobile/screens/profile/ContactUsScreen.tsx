@@ -1,6 +1,5 @@
 import React, { useMemo } from "react";
 import {
-  Alert,
   Linking,
   RefreshControl,
   ScrollView,
@@ -10,14 +9,16 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DarkColors, Layout } from "../../constants/theme";
 import { useAppTheme } from "../../hooks/use-app-theme";
 import { useApiResource } from "../../hooks/use-api-resource";
-import { EmptyState, ErrorState, LoadingState } from "../../components/screen-state";
+import { BottomMenu } from "../../components/bottom-menu";
+import { EmptyState, ErrorState, LoadingState, RefreshNotice } from "../../components/screen-state";
 import { getGuardianContacts, GuardianContact } from "../../services/guardianApi";
 import { fullName } from "../../services/format";
+import { showMessage } from "../../services/message";
 
 type TeacherGroup = {
   key: string;
@@ -62,7 +63,7 @@ export default function ContactUsScreen({ navigation, route }: any) {
     try {
       await Linking.openURL(url);
     } catch {
-      Alert.alert(
+      showMessage(
         scheme === "tel" ? "Unable to call" : "Unable to send a message",
         `This device can't open the ${scheme === "tel" ? "phone" : "messages"} app. The number is ${number}.`,
       );
@@ -70,7 +71,6 @@ export default function ContactUsScreen({ navigation, route }: any) {
   };
 
   const iconColor = isDark ? DarkColors.icon : "#365C55";
-  const navIconColor = isDark ? DarkColors.textMuted : "#89918F";
 
   const renderBody = () => {
     if (contacts.loading && !contacts.data) {
@@ -98,6 +98,8 @@ export default function ContactUsScreen({ navigation, route }: any) {
 
     return (
       <>
+        <RefreshNotice message={contacts.error} onRetry={contacts.retry} />
+
         {grouped.teachers.map(({ key, teacher, childNames }) => (
           <View key={key} style={[styles.card, isDark && darkStyles.card]}>
             <View style={styles.cardTop}>
@@ -139,8 +141,10 @@ export default function ContactUsScreen({ navigation, route }: any) {
                     accessibilityLabel={`Send a text message to ${fullName(teacher)}`}
                     onPress={() => void openPhone("sms", teacher.contact_number as string)}
                   >
-                    <Ionicons name="chatbubble-outline" size={16} color="#0BA8BD" />
-                    <Text style={[styles.actionText, styles.actionTextSecondary]}>Text</Text>
+                    <Ionicons name="chatbubble-outline" size={16} color={isDark ? DarkColors.accent : "#0B7F8F"} />
+                    <Text style={[styles.actionText, styles.actionTextSecondary, isDark && darkStyles.accentText]}>
+                      Text
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </>
@@ -204,42 +208,7 @@ export default function ContactUsScreen({ navigation, route }: any) {
         {renderBody()}
       </ScrollView>
 
-      <View
-        style={[
-          styles.bottomNav,
-          isDark && darkStyles.bottomNav,
-          { paddingBottom: Math.max(insets.bottom, 10) },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate("Dashboard", { student })}
-        >
-          <Ionicons name="home-outline" size={23} color={navIconColor} />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>Home</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate("ECCDChecklist", { student })}
-        >
-          <Ionicons name="clipboard-outline" size={23} color={navIconColor} />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>ECCD Checklist</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate("Profile", { student })}
-        >
-          <Ionicons name="person" size={23} color={isDark ? DarkColors.accent : "#365C55"} />
-          <Text style={[styles.navText, styles.activeNavText, isDark && darkStyles.activeNavText]}>
-            Profile
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <BottomMenu active="Profile" student={student} />
     </View>
   );
 }
@@ -303,7 +272,7 @@ const styles = StyleSheet.create({
   pageDescription: {
     fontSize: 14,
     lineHeight: 21,
-    color: "#858D91",
+    color: "#66756F",
     marginBottom: 22,
   },
 
@@ -344,7 +313,7 @@ const styles = StyleSheet.create({
   cardSubtitle: {
     fontSize: 12,
     lineHeight: 18,
-    color: "#858D91",
+    color: "#66756F",
     marginTop: 3,
   },
 
@@ -374,8 +343,8 @@ const styles = StyleSheet.create({
 
   actionButton: {
     flex: 1,
-    height: 42,
-    borderRadius: 21,
+    height: 46,
+    borderRadius: 23,
     backgroundColor: "#0BA8BD",
     flexDirection: "row",
     alignItems: "center",
@@ -394,50 +363,20 @@ const styles = StyleSheet.create({
   },
 
   actionTextSecondary: {
-    color: "#0BA8BD",
+    color: "#0B7F8F",
   },
 
   noPhone: {
     fontSize: 12,
-    color: "#858D91",
+    color: "#66756F",
     marginTop: 12,
   },
 
   note: {
     fontSize: 12,
     lineHeight: 18,
-    color: "#858D91",
+    color: "#66756F",
     marginTop: 4,
-  },
-
-  bottomNav: {
-    minHeight: 68,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#EDF0EF",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingTop: 10,
-    paddingHorizontal: 8,
-  },
-
-  navItem: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-  },
-
-  navText: {
-    fontSize: 11,
-    color: "#89918F",
-    fontWeight: "500",
-  },
-
-  activeNavText: {
-    color: "#365C55",
-    fontWeight: "600",
   },
 });
 
@@ -452,6 +391,10 @@ const darkStyles = StyleSheet.create({
 
   mutedText: {
     color: DarkColors.textMuted,
+  },
+
+  accentText: {
+    color: DarkColors.accent,
   },
 
   card: {
@@ -469,14 +412,5 @@ const darkStyles = StyleSheet.create({
 
   divider: {
     backgroundColor: DarkColors.border,
-  },
-
-  bottomNav: {
-    backgroundColor: DarkColors.surface,
-    borderTopColor: DarkColors.border,
-  },
-
-  activeNavText: {
-    color: DarkColors.accent,
   },
 });

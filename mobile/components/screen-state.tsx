@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { DarkColors } from "../constants/theme";
 import { useAppTheme } from "../hooks/use-app-theme";
 
@@ -34,9 +34,37 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
       <Text accessibilityRole="alert" style={[styles.error, isDark && darkStyles.danger]}>
         {message}
       </Text>
-      <TouchableOpacity style={styles.retryButton} activeOpacity={0.8} onPress={onRetry}>
+      <TouchableOpacity
+        style={styles.retryButton}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        onPress={onRetry}
+      >
         <Text style={styles.retryText}>Try again</Text>
       </TouchableOpacity>
+    </View>
+  );
+}
+
+/** Above what is already on screen, when getting the newest version of it failed. */
+export function RefreshNotice({ message, onRetry }: { message: string | null; onRetry: () => void }) {
+  const { isDark } = useAppTheme();
+
+  if (message === null) {
+    return null;
+  }
+
+  return (
+    <View style={[styles.notice, isDark && darkStyles.notice]}>
+      <Ionicons name="cloud-offline-outline" size={18} color={isDark ? "#F5C76B" : "#8A6D1F"} />
+      <View style={styles.noticeBody}>
+        <Text accessibilityRole="alert" style={[styles.noticeText, isDark && darkStyles.text]}>
+          This may be out of date. {message}
+        </Text>
+        <TouchableOpacity style={styles.noticeButton} accessibilityRole="button" onPress={onRetry}>
+          <Text style={[styles.noticeLink, isDark && darkStyles.accentText]}>Try again</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -75,7 +103,7 @@ const styles = StyleSheet.create({
   message: {
     fontSize: 13,
     lineHeight: 19,
-    color: "#788781",
+    color: "#66756F",
   },
 
   centered: {
@@ -100,6 +128,41 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 13,
     fontWeight: "700",
+  },
+
+  notice: {
+    flexDirection: "row",
+    gap: 9,
+    backgroundColor: "#FFF7E3",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#F6E3B4",
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 4,
+    marginBottom: 12,
+  },
+
+  noticeBody: {
+    flex: 1,
+  },
+
+  noticeText: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: "#6B5417",
+  },
+
+  noticeButton: {
+    alignSelf: "flex-start",
+    paddingVertical: 8,
+    paddingRight: 16,
+  },
+
+  noticeLink: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#0B7F8F",
   },
 
   emptyCard: {
@@ -141,6 +204,15 @@ const darkStyles = StyleSheet.create({
 
   danger: {
     color: DarkColors.danger,
+  },
+
+  accentText: {
+    color: DarkColors.accent,
+  },
+
+  notice: {
+    backgroundColor: DarkColors.surfaceMuted,
+    borderColor: DarkColors.border,
   },
 
   card: {
