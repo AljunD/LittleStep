@@ -1,6 +1,8 @@
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
+const INTRO_SEEN_KEY = "littlestep.intro-seen";
+
 export async function readDevicePreference(key: string): Promise<string | null> {
   try {
     return Platform.OS === "web"
@@ -22,4 +24,13 @@ export async function writeDevicePreference(key: string, value: string): Promise
   } catch {
     return false;
   }
+}
+
+/** The Welcome pages are for the first launch only. */
+export async function hasSeenIntro(): Promise<boolean> {
+  return await readDevicePreference(INTRO_SEEN_KEY) === "1";
+}
+
+export function markIntroSeen(): void {
+  void writeDevicePreference(INTRO_SEEN_KEY, "1");
 }

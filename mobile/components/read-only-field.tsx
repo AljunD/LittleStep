@@ -29,7 +29,6 @@ export function ReadOnlyField({
 
 const styles = StyleSheet.create({
   fieldContainer: {
-    flex: 1,
     marginBottom: 16,
   },
 

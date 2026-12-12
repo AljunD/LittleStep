@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import {
   getGuardianApiErrorMessage,
@@ -14,7 +14,11 @@ export type ApiResource<T> = {
   refresh: () => void;
 };
 
-const SESSION_ENDED_MESSAGE = "Your session has ended. Please sign in again.";
+type ResourceState<T> = Pick<ApiResource<T>, "data" | "loading" | "refreshing" | "error"> & {
+  load: () => Promise<T>;
+};
+
+const SESSION_ENDED_MESSAGE = "You were signed out to keep your child's records safe.";
 
 export function useSessionEndedRedirect(): (error: unknown) => boolean {
   const navigation = useNavigation<any>();
@@ -32,71 +36,55 @@ export function useSessionEndedRedirect(): (error: unknown) => boolean {
   }, [navigation]);
 }
 
+function notLoaded<T>(load: () => Promise<T>): ResourceState<T> {
+  return { load, data: null, loading: true, refreshing: false, error: null };
+}
+
 export function useApiResource<T>(load: () => Promise<T>): ApiResource<T> {
   const redirectIfSessionEnded = useSessionEndedRedirect();
-  const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<ResourceState<T>>(() => notLoaded(load));
+  const latestRequest = useRef(0);
 
-  const handleError = useCallback((loadError: unknown) => {
-    if (!redirectIfSessionEnded(loadError)) {
-      setError(getGuardianApiErrorMessage(loadError));
+  const run = useCallback(async (status: Partial<ResourceState<T>> = {}) => {
+    const request = ++latestRequest.current;
+    // A slow answer to an earlier request must not replace a newer one.
+    const isLatest = () => request === latestRequest.current;
+    const update = (change: Partial<ResourceState<T>>) =>
+      setState((current) => ({ ...(current.load === load ? current : notLoaded(load)), ...change }));
+
+    update(status);
+
+    try {
+      const data = await load();
+      if (isLatest()) {
+        update({ data, loading: false, refreshing: false, error: null });
+      }
+    } catch (error) {
+      if (isLatest() && !redirectIfSessionEnded(error)) {
+        update({ loading: false, refreshing: false, error: getGuardianApiErrorMessage(error) });
+      }
     }
-  }, [redirectIfSessionEnded]);
+  }, [load, redirectIfSessionEnded]);
 
   useFocusEffect(
     useCallback(() => {
-      let isActive = true;
-
-      load()
-        .then((result) => {
-          if (isActive) {
-            setData(result);
-            setError(null);
-          }
-        })
-        .catch((loadError: unknown) => {
-          if (isActive) {
-            handleError(loadError);
-          }
-        })
-        .finally(() => {
-          if (isActive) {
-            setLoading(false);
-          }
-        });
+      void run();
 
       return () => {
-        isActive = false;
+        latestRequest.current += 1;
       };
-    }, [load, handleError]),
+    }, [run]),
   );
 
-  const reload = useCallback(async (asRefresh: boolean) => {
-    if (asRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-
-    try {
-      setData(await load());
-      setError(null);
-    } catch (loadError) {
-      handleError(loadError);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [load, handleError]);
+  // Another child has another loader: what was loaded for the previous child must not show meanwhile.
+  const { data, loading, refreshing, error } = state.load === load ? state : notLoaded(load);
 
   return {
     data,
     loading,
     refreshing,
     error,
-    retry: () => void reload(false),
-    refresh: () => void reload(true),
+    retry: () => void run({ loading: true, error: null }),
+    refresh: () => void run({ refreshing: true }),
   };
 }

@@ -8,6 +8,7 @@ import {
   LinkingOptions,
   NavigationContainer,
   ParamListBase,
+  useNavigationContainerRef,
 } from "@react-navigation/native";
 import { createStackNavigator } from "@react-navigation/stack";
 import * as Linking from "expo-linking";
@@ -15,12 +16,9 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { DarkColors } from "./constants/theme";
 import { AppThemeProvider, useAppTheme } from "./hooks/use-app-theme";
-import {
-  getGuardianApiErrorMessage,
-  GuardianProfile,
-  hasGuardianSession,
-  restoreGuardianSession,
-} from "./services/guardianApi";
+import { useBrowserBack } from "./hooks/use-browser-back";
+import { hasSeenIntro } from "./services/device-preferences";
+import { hasGuardianSession, restoreGuardianSession } from "./services/guardianApi";
 import SplashScreen from "./screens/SplashScreen";
 import WelcomeScreen from "./screens/WelcomeScreen";
 import LoginScreen from "./screens/LoginScreen";
@@ -79,6 +77,17 @@ const linking: LinkingOptions<ParamListBase> = {
   },
 };
 
+async function findInitialRoute(): Promise<string> {
+  // When the saved sign-in can't be checked, e.g. offline, Select Student shows the problem and a "Try again" button.
+  await restoreGuardianSession().catch(() => null);
+
+  if (hasGuardianSession()) {
+    return "SelectStudent";
+  }
+
+  return await hasSeenIntro() ? "Login" : "Start";
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
@@ -91,55 +100,42 @@ export default function App() {
 
 function AppNavigator() {
   const { isDark } = useAppTheme();
-  const [isRestoringSession, setIsRestoringSession] = useState(true);
-  const [initialRoute, setInitialRoute] = useState("Start");
-  const [guardian, setGuardian] = useState<GuardianProfile | null>(null);
-  const [initialError, setInitialError] = useState<string | null>(null);
+  const [initialRoute, setInitialRoute] = useState<string | null>(null);
+  const navigationRef = useNavigationContainerRef<ParamListBase>();
+  const matchBrowserHistory = useBrowserBack(navigationRef);
 
   useEffect(() => {
     let isMounted = true;
+    const splashShown = new Promise((resolve) => setTimeout(resolve, MIN_SPLASH_MS));
 
-    const restoreSession = async () => {
-      const splashShown = new Promise((resolve) => setTimeout(resolve, MIN_SPLASH_MS));
-
-      try {
-        const restoredGuardian = await restoreGuardianSession();
-        if (isMounted && restoredGuardian) {
-          setGuardian(restoredGuardian);
-          setInitialRoute("SelectStudent");
-        }
-      } catch (error) {
-        if (isMounted) {
-          setInitialRoute("Login");
-          setInitialError(getGuardianApiErrorMessage(error));
-        }
-      } finally {
-        await splashShown;
-        if (isMounted) {
-          setIsRestoringSession(false);
-        }
+    void Promise.all([findInitialRoute(), splashShown]).then(([route]) => {
+      if (isMounted) {
+        setInitialRoute(route);
       }
-    };
-
-    void restoreSession();
+    });
 
     return () => {
       isMounted = false;
     };
   }, []);
 
-  if (isRestoringSession) {
+  if (initialRoute === null) {
     return <SplashScreen />;
   }
 
   return (
     <NavigationContainer
+      ref={navigationRef}
       theme={isDark ? navigationDarkTheme : DefaultTheme}
       linking={Platform.OS === "web" ? undefined : linking}
+      documentTitle={{ enabled: false }}
+      onReady={matchBrowserHistory}
+      onStateChange={matchBrowserHistory}
     >
       <Stack.Navigator
         initialRouteName={initialRoute}
-        screenOptions={{ headerShown: false }}
+        // flex: 1 keeps each screen as tall as the window; without it, screens can't scroll on the web.
+        screenOptions={{ headerShown: false, cardStyle: { flex: 1 } }}
       >
         <Stack.Screen
           name="Start"
@@ -155,13 +151,11 @@ function AppNavigator() {
         <Stack.Screen
           name="Login"
           component={LoginScreen}
-          initialParams={{ initialError }}
         />
 
         <Stack.Screen
           name="SelectStudent"
           component={SelectStudentScreen}
-          initialParams={{ guardian }}
         />
 
         <Stack.Screen

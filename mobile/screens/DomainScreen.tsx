@@ -1,6 +1,5 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback } from "react";
 import {
-  ActivityIndicator,
   View,
   Text,
   StyleSheet,
@@ -10,27 +9,32 @@ import {
   RefreshControl,
   useWindowDimensions,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BottomMenu } from "../components/bottom-menu";
+import { EmptyState, ErrorState, LoadingState, RefreshNotice } from "../components/screen-state";
 import { DarkColors, Layout } from "../constants/theme";
 import { getEccdDomain } from "../constants/eccd-domains";
+import { EVALUATION_ROUNDS, evaluationName, ROUND_LABELS } from "../constants/evaluations";
+import { useApiResource } from "../hooks/use-api-resource";
 import { useAppTheme } from "../hooks/use-app-theme";
 import { formatDate } from "../services/format";
 import {
-  getGuardianApiErrorMessage,
   getGuardianChildDomain,
   GuardianApiError,
   GuardianDomainDetail,
   GuardianItemResult,
 } from "../services/guardianApi";
 
-const ROUNDS = [1, 2, 3] as const;
-const ROUND_LABELS: Record<number, string> = {
-  1: "1st Eval",
-  2: "2nd Eval",
-  3: "3rd Eval",
-};
+/** The evaluation to open with: the latest scored one, so a result doesn't disappear when the next one starts. */
+function firstRoundToShow({ latest_round: latest, rounds }: GuardianDomainDetail["progress"]): number {
+  const newestFirst = [...EVALUATION_ROUNDS].reverse();
+
+  return newestFirst.find((round) => rounds[round]?.scaled_score != null)
+    ?? newestFirst.find((round) => rounds[round]?.assessed_items > 0)
+    ?? latest
+    ?? 1;
+}
 
 export default function DomainScreen({ navigation, route }: any) {
   const insets = useSafeAreaInsets();
@@ -43,68 +47,18 @@ export default function DomainScreen({ navigation, route }: any) {
   const student = route?.params?.student;
   const studentId: unknown = student?.id;
   const domainMeta = getEccdDomain(route?.params?.domainKey);
+  const domainKey = domainMeta?.key;
 
-  const [detail, setDetail] = useState<GuardianDomainDetail | null>(null);
-  const [selectedRound, setSelectedRound] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const fetchDetail = useCallback(async () => {
-    if (typeof studentId !== "number" || !domainMeta) {
-      throw new GuardianApiError("No child or development area was selected.");
-    }
-
-    return getGuardianChildDomain(studentId, domainMeta.key);
-  }, [studentId, domainMeta]);
-
-  useFocusEffect(
-    useCallback(() => {
-      let isActive = true;
-
-      fetchDetail()
-        .then((data) => {
-          if (isActive) {
-            setDetail(data);
-            setErrorMessage(null);
-          }
-        })
-        .catch((error: unknown) => {
-          if (isActive) {
-            setErrorMessage(getGuardianApiErrorMessage(error));
-          }
-        })
-        .finally(() => {
-          if (isActive) {
-            setLoading(false);
-          }
-        });
-
-      return () => {
-        isActive = false;
-      };
-    }, [fetchDetail]),
+  const loadDetail = useCallback(
+    () => typeof studentId === "number" && domainKey
+      ? getGuardianChildDomain(studentId, domainKey)
+      : Promise.reject(new GuardianApiError("No child or development area was selected.")),
+    [studentId, domainKey],
   );
+  const results = useApiResource(loadDetail);
+  const detail = results.data;
 
-  const reload = async (showSpinner: boolean) => {
-    if (showSpinner) {
-      setLoading(true);
-    } else {
-      setRefreshing(true);
-    }
-
-    try {
-      setDetail(await fetchDetail());
-      setErrorMessage(null);
-    } catch (error) {
-      setErrorMessage(getGuardianApiErrorMessage(error));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  const round = selectedRound ?? detail?.progress.latest_round ?? 1;
+  const round: number = route?.params?.round ?? (detail ? firstRoundToShow(detail.progress) : 1);
   const roundData = detail?.progress.rounds[round] ?? null;
   const hasResults = (roundData?.assessed_items ?? 0) > 0;
   const lastUpdated = formatDate(detail?.progress.last_updated_at ?? null);
@@ -144,37 +98,18 @@ export default function DomainScreen({ navigation, route }: any) {
   };
 
   const renderBody = () => {
-    if (loading) {
-      return (
-        <View style={styles.stateBox}>
-          <ActivityIndicator color="#0BA8BD" />
-          <Text style={[styles.stateText, isDark && darkStyles.mutedText]}>Loading results...</Text>
-        </View>
-      );
-    }
-
-    if (errorMessage || !detail) {
-      return (
-        <View style={styles.stateBox}>
-          <Ionicons name="cloud-offline-outline" size={36} color={mutedIconColor} />
-          <Text accessibilityRole="alert" style={[styles.errorText, isDark && darkStyles.danger]}>
-            {errorMessage ?? "Results could not be loaded."}
-          </Text>
-          <TouchableOpacity
-            style={styles.retryButton}
-            activeOpacity={0.8}
-            onPress={() => void reload(true)}
-          >
-            <Text style={styles.retryText}>Try again</Text>
-          </TouchableOpacity>
-        </View>
-      );
+    if (!detail) {
+      return results.loading
+        ? <LoadingState message="Loading results..." />
+        : <ErrorState message={results.error ?? "Results could not be loaded."} onRetry={results.retry} />;
     }
 
     return (
       <>
-        <View style={[styles.roundTabs, isDark && darkStyles.card]}>
-          {ROUNDS.map((roundNumber) => {
+        <RefreshNotice message={results.error} onRetry={results.retry} />
+
+        <View style={[styles.roundTabs, isDark && darkStyles.card]} accessibilityRole="tablist">
+          {EVALUATION_ROUNDS.map((roundNumber) => {
             const selected = roundNumber === round;
             const date = formatDate(detail.progress.rounds[roundNumber]?.date ?? null);
 
@@ -188,8 +123,8 @@ export default function DomainScreen({ navigation, route }: any) {
                 ]}
                 activeOpacity={0.8}
                 accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                onPress={() => setSelectedRound(roundNumber)}
+                aria-selected={selected}
+                onPress={() => navigation.setParams({ round: roundNumber })}
               >
                 <Text
                   style={[
@@ -202,7 +137,7 @@ export default function DomainScreen({ navigation, route }: any) {
                   {ROUND_LABELS[roundNumber]}
                 </Text>
                 <Text style={[styles.roundTabDate, isDark && darkStyles.mutedText]} numberOfLines={1}>
-                  {date ?? "Not scheduled"}
+                  {date ?? "Not yet"}
                 </Text>
               </TouchableOpacity>
             );
@@ -233,7 +168,7 @@ export default function DomainScreen({ navigation, route }: any) {
             activeOpacity={0.8}
             accessibilityRole="button"
             accessibilityLabel={`${roundData.interpretation}. Why this result?`}
-            onPress={() => navigation.navigate("Insights", { student })}
+            onPress={() => navigation.navigate("Insights", { student, round }, { pop: true })}
           >
             <Ionicons name="analytics-outline" size={20} color={iconColor} />
             <View style={styles.interpretationTextContainer}>
@@ -244,17 +179,13 @@ export default function DomainScreen({ navigation, route }: any) {
         ) : null}
 
         {!hasResults ? (
-          <View style={[styles.emptyCard, isDark && darkStyles.card]}>
-            <View style={[styles.emptyIcon, isDark && darkStyles.surfaceMuted]}>
-              <Ionicons name="document-text-outline" size={30} color={iconColor} />
-            </View>
-            <Text style={[styles.emptyTitle, isDark && darkStyles.text]}>No results yet</Text>
-            <Text style={[styles.emptyText, isDark && darkStyles.mutedText]}>
-              {detail.items.length === 0
-                ? `The ${domainLabel} checklist is not available yet.`
-                : `Your child's teacher hasn't recorded ${domainLabel} results for the ${ROUND_LABELS[round].replace(" Eval", " evaluation")} yet. Pull down to check again later.`}
-            </Text>
-          </View>
+          <EmptyState
+            icon="document-text-outline"
+            title="No results yet"
+            message={detail.items.length === 0
+              ? `The ${domainLabel} checklist is not available yet.`
+              : `Your child's teacher hasn't recorded ${domainLabel} results for the ${evaluationName(round)} yet.`}
+          />
         ) : (
           <View style={[styles.itemsCard, isDark && darkStyles.card]}>
             <View style={styles.legend}>
@@ -292,8 +223,7 @@ export default function DomainScreen({ navigation, route }: any) {
           <View style={[styles.itemsCard, styles.skillsCard, isDark && darkStyles.card]}>
             <Text style={[styles.skillsTitle, isDark && darkStyles.text]}>Things to try at home</Text>
             <Text style={[styles.skillsSubtitle, isDark && darkStyles.mutedText]}>
-              Not yet observed in the{" "}
-              {ROUND_LABELS[detail.skills_to_practice.round].replace(" Eval", " evaluation")}. Everyday play helps
+              Not yet observed in the {evaluationName(detail.skills_to_practice.round)}. Everyday play helps
               practise these.
             </Text>
             {detail.skills_to_practice.items.map((item) => (
@@ -357,8 +287,8 @@ export default function DomainScreen({ navigation, route }: any) {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void reload(false)}
+            refreshing={results.refreshing}
+            onRefresh={results.refresh}
             tintColor="#0BA8BD"
             colors={["#0BA8BD"]}
           />
@@ -372,9 +302,11 @@ export default function DomainScreen({ navigation, route }: any) {
             <View style={styles.summaryInfo}>
               <Text style={styles.summaryLabel}>{domainLabel.toUpperCase()}</Text>
               <Text style={styles.summaryTitle}>{domainMeta.title}</Text>
-              <Text style={styles.summaryUpdated}>
-                {lastUpdated ? `Last updated ${lastUpdated}` : "No updates yet"}
-              </Text>
+              {detail ? (
+                <Text style={styles.summaryUpdated}>
+                  {lastUpdated ? `Last updated ${lastUpdated}` : "No updates yet"}
+                </Text>
+              ) : null}
             </View>
           </View>
         ) : null}
@@ -382,42 +314,7 @@ export default function DomainScreen({ navigation, route }: any) {
         {renderBody()}
       </ScrollView>
 
-      <View
-        style={[
-          styles.bottomNav,
-          isDark && darkStyles.bottomNav,
-          { paddingBottom: Math.max(insets.bottom, 8) },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate("Dashboard", { student })}
-        >
-          <Ionicons name="home-outline" size={23} color={mutedIconColor} />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>Home</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate("ECCDChecklist", { student })}
-        >
-          <Ionicons name="clipboard" size={23} color={isDark ? DarkColors.accent : "#337D73"} />
-          <Text style={[styles.navText, styles.activeNavText, isDark && darkStyles.activeNavText]}>
-            ECCD Checklist
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate("Profile", { student })}
-        >
-          <Ionicons name="person-outline" size={23} color={mutedIconColor} />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>Profile</Text>
-        </TouchableOpacity>
-      </View>
+      <BottomMenu active="ECCDChecklist" student={student} />
     </View>
   );
 }
@@ -497,7 +394,7 @@ const styles = StyleSheet.create({
   },
 
   summaryLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 1,
     color: "#496E65",
@@ -511,8 +408,8 @@ const styles = StyleSheet.create({
   },
 
   summaryUpdated: {
-    fontSize: 11,
-    color: "#58736B",
+    fontSize: 12,
+    color: "#3F5B53",
     marginTop: 4,
   },
 
@@ -539,7 +436,7 @@ const styles = StyleSheet.create({
   roundTabTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#788781",
+    color: "#66756F",
   },
 
   roundTabTitleSelected: {
@@ -547,8 +444,8 @@ const styles = StyleSheet.create({
   },
 
   roundTabDate: {
-    fontSize: 10,
-    color: "#8A9692",
+    fontSize: 12,
+    color: "#66756F",
     marginTop: 2,
   },
 
@@ -576,8 +473,8 @@ const styles = StyleSheet.create({
   },
 
   scoreLabel: {
-    fontSize: 10,
-    color: "#788781",
+    fontSize: 12,
+    color: "#66756F",
     marginTop: 3,
     textAlign: "center",
   },
@@ -611,9 +508,9 @@ const styles = StyleSheet.create({
     color: "#294E46",
   },
   interpretationLink: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
-    color: "#0B8C9E",
+    color: "#0B7F8F",
     marginTop: 2,
   },
   skillsCard: {
@@ -628,7 +525,7 @@ const styles = StyleSheet.create({
   skillsSubtitle: {
     fontSize: 12,
     lineHeight: 18,
-    color: "#788781",
+    color: "#66756F",
     marginTop: 3,
     marginBottom: 4,
   },
@@ -650,8 +547,8 @@ const styles = StyleSheet.create({
   },
 
   legendText: {
-    fontSize: 11,
-    color: "#788781",
+    fontSize: 12,
+    color: "#66756F",
   },
 
   itemRow: {
@@ -664,7 +561,7 @@ const styles = StyleSheet.create({
     width: 26,
     fontSize: 12,
     fontWeight: "700",
-    color: "#8A9692",
+    color: "#66756F",
     paddingTop: 2,
   },
 
@@ -726,104 +623,6 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: "#EDF0EF",
   },
-
-  emptyCard: {
-    alignItems: "center",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#E9EEEC",
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 22,
-    paddingVertical: 28,
-  },
-
-  emptyIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 18,
-    backgroundColor: "#EEF5F1",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 12,
-  },
-
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#284F47",
-    marginBottom: 6,
-  },
-
-  emptyText: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: "#788781",
-    textAlign: "center",
-  },
-
-  stateBox: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 40,
-    paddingHorizontal: 24,
-    gap: 12,
-  },
-
-  stateText: {
-    fontSize: 13,
-    color: "#788781",
-  },
-
-  errorText: {
-    color: "#B42318",
-    fontSize: 13,
-    lineHeight: 19,
-    textAlign: "center",
-  },
-
-  retryButton: {
-    backgroundColor: "#0BA8BD",
-    borderRadius: 20,
-    paddingHorizontal: 22,
-    paddingVertical: 10,
-  },
-
-  retryText: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-
-  bottomNav: {
-    minHeight: 72,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E9EEEB",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingTop: 9,
-  },
-
-  navItem: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 3,
-  },
-
-  navText: {
-    fontSize: 10,
-    color: "#8A9692",
-    marginTop: 4,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-
-  activeNavText: {
-    color: "#337D73",
-    fontWeight: "800",
-  },
 });
 
 const darkStyles = StyleSheet.create({
@@ -848,17 +647,9 @@ const darkStyles = StyleSheet.create({
     color: DarkColors.textMuted,
   },
 
-  danger: {
-    color: DarkColors.danger,
-  },
-
   card: {
     backgroundColor: DarkColors.surface,
     borderColor: DarkColors.border,
-  },
-
-  surfaceMuted: {
-    backgroundColor: DarkColors.surfaceMuted,
   },
 
   roundTabSelected: {
@@ -875,14 +666,5 @@ const darkStyles = StyleSheet.create({
 
   divider: {
     backgroundColor: DarkColors.border,
-  },
-
-  bottomNav: {
-    backgroundColor: DarkColors.surface,
-    borderTopColor: DarkColors.border,
-  },
-
-  activeNavText: {
-    color: DarkColors.accent,
   },
 });

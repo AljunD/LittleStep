@@ -2,7 +2,6 @@ import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -11,7 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DarkColors, Layout } from "../../constants/theme";
 import { useAppTheme } from "../../hooks/use-app-theme";
@@ -29,6 +28,7 @@ const MAX_PASSWORD_BYTES = 72;
 
 type FieldName = "current_password" | "password" | "password_confirmation";
 type FieldErrors = Partial<Record<FieldName, string>>;
+type InputRef = React.ComponentRef<typeof TextInput>;
 
 function validatePasswordChange(input: ChangePasswordInput): FieldErrors {
   const errors: FieldErrors = {};
@@ -66,6 +66,8 @@ export default function ChangePasswordScreen({ navigation }: any) {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const newPasswordInput = useRef<InputRef>(null);
+  const confirmationInput = useRef<InputRef>(null);
   const usingDefaultPassword = isUsingDefaultPassword();
 
   const updateField = (key: keyof ChangePasswordInput, value: string) => {
@@ -130,7 +132,7 @@ export default function ChangePasswordScreen({ navigation }: any) {
 
       <KeyboardAvoidingView
         style={styles.keyboardAvoider}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
       >
         <ScrollView
           contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}
@@ -182,8 +184,10 @@ export default function ChangePasswordScreen({ navigation }: any) {
                   autoComplete="current-password"
                   editable={!submitting}
                   isDark={isDark}
+                  onSubmitEditing={() => newPasswordInput.current?.focus()}
                 />
                 <PasswordField
+                  ref={newPasswordInput}
                   label="New password"
                   value={form.password}
                   onChangeText={(value) => updateField("password", value)}
@@ -191,8 +195,10 @@ export default function ChangePasswordScreen({ navigation }: any) {
                   autoComplete="new-password"
                   editable={!submitting}
                   isDark={isDark}
+                  onSubmitEditing={() => confirmationInput.current?.focus()}
                 />
                 <PasswordField
+                  ref={confirmationInput}
                   label="Confirm new password"
                   value={form.passwordConfirmation}
                   onChangeText={(value) => updateField("passwordConfirmation", value)}
@@ -200,6 +206,7 @@ export default function ChangePasswordScreen({ navigation }: any) {
                   autoComplete="new-password"
                   editable={!submitting}
                   isDark={isDark}
+                  isLast
                   onSubmitEditing={handleSubmit}
                 />
 
@@ -236,6 +243,7 @@ export default function ChangePasswordScreen({ navigation }: any) {
 }
 
 type PasswordFieldProps = {
+  ref?: React.Ref<InputRef>;
   label: string;
   value: string;
   onChangeText: (value: string) => void;
@@ -243,10 +251,12 @@ type PasswordFieldProps = {
   autoComplete: "current-password" | "new-password";
   editable: boolean;
   isDark: boolean;
-  onSubmitEditing?: () => void;
+  isLast?: boolean;
+  onSubmitEditing: () => void;
 };
 
 function PasswordField({
+  ref,
   label,
   value,
   onChangeText,
@@ -254,6 +264,7 @@ function PasswordField({
   autoComplete,
   editable,
   isDark,
+  isLast = false,
   onSubmitEditing,
 }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
@@ -262,8 +273,9 @@ function PasswordField({
     <View style={styles.field}>
       <Text style={[styles.label, isDark && darkStyles.text]}>{label}</Text>
       <View style={[styles.inputBox, isDark && darkStyles.inputBox, error ? styles.inputBoxError : null]}>
-        <Ionicons name="lock-closed-outline" size={15} color="#A5A5A5" />
+        <Ionicons name="lock-closed-outline" size={18} color={isDark ? DarkColors.textMuted : "#767676"} />
         <TextInput
+          ref={ref}
           style={[styles.input, isDark && darkStyles.text]}
           value={value}
           onChangeText={onChangeText}
@@ -275,16 +287,21 @@ function PasswordField({
           maxLength={1024}
           editable={editable}
           accessibilityLabel={label}
-          returnKeyType={onSubmitEditing ? "go" : "next"}
+          returnKeyType={isLast ? "go" : "next"}
+          submitBehavior={isLast ? "blurAndSubmit" : "submit"}
           onSubmitEditing={onSubmitEditing}
         />
         <TouchableOpacity
+          style={styles.eyeButton}
           onPress={() => setVisible(!visible)}
           accessibilityRole="button"
           accessibilityLabel={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
-          hitSlop={8}
         >
-          <Ionicons name={visible ? "eye-outline" : "eye-off-outline"} size={16} color="#A5A5A5" />
+          <Ionicons
+            name={visible ? "eye-outline" : "eye-off-outline"}
+            size={21}
+            color={isDark ? DarkColors.textMuted : "#667085"}
+          />
         </TouchableOpacity>
       </View>
       {error ? (
@@ -346,7 +363,7 @@ const styles = StyleSheet.create({
   pageDescription: {
     fontSize: 13,
     lineHeight: 19,
-    color: "#858D91",
+    color: "#66756F",
     marginBottom: 18,
   },
   centeredText: {
@@ -363,8 +380,8 @@ const styles = StyleSheet.create({
   },
   noticeText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 18,
     color: "#7A4A06",
   },
   card: {
@@ -398,41 +415,51 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   label: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "700",
     color: "#263447",
     marginBottom: 6,
   },
   inputBox: {
-    height: 46,
+    height: 50,
     backgroundColor: "#FFFFFF",
     borderRadius: 25,
     borderWidth: 1,
     borderColor: "#E1E1E1",
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
+    paddingLeft: 14,
+    paddingRight: 6,
   },
   inputBoxError: {
     borderColor: "#F04438",
   },
+  // Below 16, iPhones zoom the web page in when the field is tapped.
+  // No vertical padding: with Android's default padding, large system text no longer fits the box,
+  // and the box then keeps every drag that starts on it, so the screen won't scroll from there.
   input: {
     flex: 1,
-    fontSize: 13,
+    minWidth: 0,
+    height: "100%",
+    fontSize: 16,
     paddingHorizontal: 8,
+    paddingVertical: 0,
     color: "#111111",
+  },
+  eyeButton: {
+    padding: 8,
   },
   fieldError: {
     color: "#B42318",
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 13,
+    lineHeight: 18,
     marginTop: 5,
     marginLeft: 12,
   },
   errorMessage: {
     color: "#B42318",
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 18,
     marginBottom: 12,
   },
   primaryButton: {

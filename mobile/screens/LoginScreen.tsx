@@ -15,18 +15,20 @@ import {
   TouchableOpacity,
   StatusBar,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
+import { AppDialog } from "../components/app-dialog";
 import { DarkColors, Layout } from "../constants/theme";
 import { useAppTheme } from "../hooks/use-app-theme";
+import { markIntroSeen } from "../services/device-preferences";
 import {
   GuardianApiError,
   getGuardianApiErrorMessage,
   isRememberMeSupported,
   loginGuardian,
 } from "../services/guardianApi";
-import { openPrivacyPolicy } from "../services/privacy-policy";
+import { openForgotPassword, openPrivacyPolicy } from "../services/web-pages";
 
 type LoginField = "email" | "password";
 
@@ -87,7 +89,7 @@ function describeLoginError(error: unknown): LoginError {
     return {
       tone: "error",
       icon: "cloud-offline",
-      title: "Can't reach LittleStep",
+      title: "Can't sign in right now",
       message: getGuardianApiErrorMessage(error),
       fields: [],
     };
@@ -104,6 +106,7 @@ function describeLoginError(error: unknown): LoginError {
 
 export default function LoginScreen({ navigation, route }: any) {
   const { isDark } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [rememberMeSupported, setRememberMeSupported] = useState(false);
@@ -118,6 +121,8 @@ export default function LoginScreen({ navigation, route }: any) {
       : null;
   });
   const [invalidFields, setInvalidFields] = useState<LoginField[]>([]);
+  const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
+  const passwordInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const shake = useRef(new Animated.Value(0)).current;
   const submittingRef = useRef(false);
   const justVerified = route?.params?.verified === true && !loginError;
@@ -149,16 +154,10 @@ export default function LoginScreen({ navigation, route }: any) {
     setInvalidFields((fields) => fields.filter((item) => item !== field));
   };
 
-  const goBack = () => {
-    if (navigation.canGoBack()) {
-      navigation.goBack();
-    } else {
-      navigation.replace("Start");
-    }
-  };
-
   useEffect(() => {
     let isMounted = true;
+
+    markIntroSeen();
 
     void isRememberMeSupported().then((supported) => {
       if (isMounted) {
@@ -197,12 +196,8 @@ export default function LoginScreen({ navigation, route }: any) {
     setInvalidFields([]);
 
     try {
-      const guardian = await loginGuardian(
-        normalizedEmail,
-        password,
-        rememberMe && rememberMeSupported,
-      );
-      navigation.replace("SelectStudent", { guardian });
+      await loginGuardian(normalizedEmail, password, rememberMe && rememberMeSupported);
+      navigation.reset({ index: 0, routes: [{ name: "SelectStudent" }] });
     } catch (error) {
       showError(describeLoginError(error));
     } finally {
@@ -213,10 +208,12 @@ export default function LoginScreen({ navigation, route }: any) {
 
   return (
     <ImageBackground
-      source={require("../assets/images/loginback.png")}
+      source={require("../assets/images/loginback.jpg")}
       style={[styles.background, isDark && darkStyles.container]}
-      imageStyle={isDark ? darkStyles.backgroundImage : undefined}
+      imageStyle={[styles.backgroundImage, isDark && darkStyles.backgroundImage]}
       resizeMode="cover"
+      // Android: decode the 1080 x 1920 picture at the screen's size (saves about 6 MB on small phones).
+      resizeMethod="resize"
     >
       <StatusBar
         barStyle={isDark ? "light-content" : "dark-content"}
@@ -224,22 +221,26 @@ export default function LoginScreen({ navigation, route }: any) {
 
       <SafeAreaView style={styles.safeArea}>
 
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={goBack}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <Ionicons
-            name="chevron-back"
-            size={21}
-            color={isDark ? DarkColors.text : "#111"}
-          />
-        </TouchableOpacity>
+        {navigation.canGoBack() ? (
+          <TouchableOpacity
+            // An absolute child ignores SafeAreaView's padding, so add the status bar's height
+            // (Android 15+ draws the app under the status bar).
+            style={[styles.backButton, { top: insets.top + 8 }]}
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons
+              name="chevron-back"
+              size={25}
+              color={isDark ? DarkColors.text : "#111"}
+            />
+          </TouchableOpacity>
+        ) : null}
 
         <KeyboardAvoidingView
           style={styles.keyboardAvoider}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior="padding"
         >
           <ScrollView
             contentContainerStyle={styles.scrollContent}
@@ -339,15 +340,15 @@ export default function LoginScreen({ navigation, route }: any) {
                   ]}
                 >
                   <Ionicons
-                    name="mail"
-                    size={12}
-                    color={invalidFields.includes("email") ? "#D92D20" : "#A5A5A5"}
+                    name="mail-outline"
+                    size={18}
+                    color={invalidFields.includes("email") ? "#D92D20" : "#767676"}
                   />
 
                   <TextInput
                     style={[styles.input, isDark && darkStyles.inputText]}
                     placeholder="Enter your email"
-                    placeholderTextColor="#A5A5A5"
+                    placeholderTextColor={isDark ? DarkColors.textMuted : "#767676"}
                     keyboardType="email-address"
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -361,6 +362,8 @@ export default function LoginScreen({ navigation, route }: any) {
                     }}
                     editable={!submitting}
                     returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => passwordInput.current?.focus()}
                     aria-invalid={invalidFields.includes("email")}
                   />
                 </View>
@@ -375,14 +378,15 @@ export default function LoginScreen({ navigation, route }: any) {
                 >
                   <Ionicons
                     name="lock-closed-outline"
-                    size={13}
-                    color={invalidFields.includes("password") ? "#D92D20" : "#A5A5A5"}
+                    size={18}
+                    color={invalidFields.includes("password") ? "#D92D20" : "#767676"}
                   />
 
                   <TextInput
+                    ref={passwordInput}
                     style={[styles.input, isDark && darkStyles.inputText]}
                     placeholder="Enter your password"
-                    placeholderTextColor="#A5A5A5"
+                    placeholderTextColor={isDark ? DarkColors.textMuted : "#767676"}
                     secureTextEntry={!passwordVisible}
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -401,6 +405,7 @@ export default function LoginScreen({ navigation, route }: any) {
                   />
 
                   <TouchableOpacity
+                    style={styles.eyeButton}
                     disabled={submitting}
                     accessibilityRole="button"
                     accessibilityLabel={passwordVisible ? "Hide password" : "Show password"}
@@ -414,8 +419,8 @@ export default function LoginScreen({ navigation, route }: any) {
                           ? "eye-outline"
                           : "eye-off-outline"
                       }
-                      size={13}
-                      color="#A5A5A5"
+                      size={21}
+                      color={isDark ? DarkColors.textMuted : "#667085"}
                     />
                   </TouchableOpacity>
                 </View>
@@ -424,7 +429,7 @@ export default function LoginScreen({ navigation, route }: any) {
 
                   {rememberMeSupported ? (
                     <TouchableOpacity
-                      style={styles.remember}
+                      style={[styles.link, styles.remember, isDark && darkStyles.link]}
                       disabled={submitting}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: rememberMe, disabled: submitting }}
@@ -441,13 +446,13 @@ export default function LoginScreen({ navigation, route }: any) {
                         {rememberMe && (
                           <Ionicons
                             name="checkmark"
-                            size={8}
+                            size={15}
                             color="#FFFFFF"
                           />
                         )}
                       </View>
 
-                      <Text style={styles.smallText}>
+                      <Text style={[styles.rememberText, isDark && darkStyles.mutedText]}>
                         Remember me
                       </Text>
                     </TouchableOpacity>
@@ -455,8 +460,13 @@ export default function LoginScreen({ navigation, route }: any) {
                     <View />
                   )}
 
-                  <TouchableOpacity disabled={submitting}>
-                    <Text style={styles.forgot}>
+                  <TouchableOpacity
+                    style={[styles.link, isDark && darkStyles.link]}
+                    disabled={submitting}
+                    accessibilityRole="button"
+                    onPress={() => setForgotPasswordOpen(true)}
+                  >
+                    <Text style={[styles.forgot, isDark && darkStyles.accentText]}>
                       Forgot password?
                     </Text>
                   </TouchableOpacity>
@@ -482,7 +492,7 @@ export default function LoginScreen({ navigation, route }: any) {
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.privacyLink}
+                style={[styles.link, styles.privacyLink, isDark && darkStyles.link]}
                 accessibilityRole="link"
                 onPress={() => void openPrivacyPolicy()}
               >
@@ -493,6 +503,20 @@ export default function LoginScreen({ navigation, route }: any) {
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
+
+      <AppDialog
+        visible={forgotPasswordOpen}
+        icon="key-outline"
+        title="Forgot your password?"
+        message="Open the reset page and enter your email. We will send you a link for choosing a new password. You can also ask your child's teacher for a new one."
+        confirmLabel="Open Reset Page"
+        confirmIcon="open-outline"
+        onConfirm={() => {
+          setForgotPasswordOpen(false);
+          void openForgotPassword();
+        }}
+        onCancel={() => setForgotPasswordOpen(false)}
+      />
     </ImageBackground>
   );
 }
@@ -500,6 +524,12 @@ export default function LoginScreen({ navigation, route }: any) {
 const styles = StyleSheet.create({
   background: {
     flex: 1,
+  },
+
+  // For the web, where the picture is otherwise wider than the screen.
+  backgroundImage: {
+    width: "100%",
+    height: "100%",
   },
 
   safeArea: {
@@ -524,10 +554,9 @@ const styles = StyleSheet.create({
 
   backButton: {
     position: "absolute",
-    top: 8,
-    left: 18,
+    left: 12,
     zIndex: 10,
-    padding: 5,
+    padding: 10,
   },
 
   logo: {
@@ -562,36 +591,49 @@ const styles = StyleSheet.create({
 
   verifiedText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 18,
     color: "#1D5C3F",
     fontWeight: "600",
   },
 
   inputBox: {
-    height: 46,
+    height: 50,
     backgroundColor: "#FFF",
     borderRadius: 25,
     borderWidth: 1,
     borderColor: "#E1E1E1",
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
+    paddingLeft: 14,
+    paddingRight: 6,
     marginBottom: 12,
     elevation: 2,
   },
 
+  // Below 16, iPhones zoom the web page in when the field is tapped.
+  // No vertical padding: with Android's default padding, large system text no longer fits the box,
+  // and the box then keeps every drag that starts on it, so the screen won't scroll from there.
   input: {
     flex: 1,
-    fontSize: 13,
+    minWidth: 0,
+    height: "100%",
+    fontSize: 16,
+    color: "#111",
     paddingHorizontal: 8,
+    paddingVertical: 0,
+  },
+
+  eyeButton: {
+    padding: 8,
   },
 
   options: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: 12,
   },
 
   remember: {
@@ -600,29 +642,37 @@ const styles = StyleSheet.create({
   },
 
   checkbox: {
-    width: 12,
-    height: 12,
+    width: 20,
+    height: 20,
     borderWidth: 1.5,
     borderColor: "#0BA8BD",
-    borderRadius: 2,
+    borderRadius: 4,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 5,
+    marginRight: 8,
   },
 
   checked: {
     backgroundColor: "#0BA8BD",
   },
 
-  smallText: {
-    fontSize: 10,
-    color: "#AAA",
+  rememberText: {
+    fontSize: 13,
+    color: "#555",
+  },
+
+  // On short screens the links lie on the picture.
+  link: {
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 20,
+    backgroundColor: "rgba(255, 255, 255, 0.85)",
   },
 
   forgot: {
-    fontSize: 10,
-    color: "#0BA8BD",
-    fontWeight: "600",
+    fontSize: 13,
+    color: "#0B7F8F",
+    fontWeight: "700",
   },
 
   inputBoxInvalid: {
@@ -672,7 +722,7 @@ const styles = StyleSheet.create({
   },
 
   alertTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "800",
     color: "#912018",
   },
@@ -682,8 +732,8 @@ const styles = StyleSheet.create({
   },
 
   alertMessage: {
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 18,
     color: "#B42318",
     marginTop: 2,
   },
@@ -693,8 +743,8 @@ const styles = StyleSheet.create({
   },
 
   alertDismiss: {
-    padding: 4,
-    marginLeft: 4,
+    padding: 8,
+    marginTop: -4,
   },
 
   loginButton: {
@@ -724,13 +774,12 @@ const styles = StyleSheet.create({
 
   privacyLink: {
     alignSelf: "center",
-    marginTop: 16,
-    padding: 6,
+    marginTop: 12,
   },
 
   privacyText: {
-    fontSize: 11,
-    color: "#777",
+    fontSize: 13,
+    color: "#555",
     textDecorationLine: "underline",
   },
 });
@@ -755,6 +804,14 @@ const darkStyles = StyleSheet.create({
 
   mutedText: {
     color: DarkColors.textMuted,
+  },
+
+  accentText: {
+    color: DarkColors.accent,
+  },
+
+  link: {
+    backgroundColor: "transparent",
   },
 
   card: {

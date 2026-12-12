@@ -1,11 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback } from "react";
 import {
-  ActivityIndicator,
-  Alert,
   RefreshControl,
   View,
   Text,
-  Image,
   ImageBackground,
   TouchableOpacity,
   StyleSheet,
@@ -14,202 +11,266 @@ import {
   ScrollView,
   useWindowDimensions,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  getGuardianApiErrorMessage,
-  getGuardianChildPhotoSource,
-  getGuardianDashboard,
-  GuardianDashboard,
-  GuardianPhotoSource,
-  logoutGuardian,
-  standardScoreText,
-} from "../services/guardianApi";
+import { BottomMenu } from "../components/bottom-menu";
+import { ChildPhoto } from "../components/child-photo";
+import { ErrorState, LoadingState, RefreshNotice } from "../components/screen-state";
+import { getGuardianDashboard, GuardianApiError, GuardianDashboard, standardScoreText } from "../services/guardianApi";
+import { formatDate, fullName } from "../services/format";
 import { DarkColors, Layout } from "../constants/theme";
-import { ECCD_DOMAINS, EccdDomain, getEccdDomain } from "../constants/eccd-domains";
+import { ECCD_DOMAINS, getEccdDomain } from "../constants/eccd-domains";
+import { EVALUATION_ROUNDS, evaluationName } from "../constants/evaluations";
+import { useApiResource } from "../hooks/use-api-resource";
 import { useAppTheme } from "../hooks/use-app-theme";
+import { useLogout } from "../hooks/use-logout";
 
 const RECENT_ACTIVITY_COUNT = 3;
+
+/**
+ * The evaluation the result card is about: the latest finished one, so a result doesn't disappear when the next
+ * evaluation starts. Until one is finished, the one in progress.
+ */
+function resultRounds({ latest_round: latest, rounds }: GuardianDashboard["progress"]) {
+  const finished = [...EVALUATION_ROUNDS].reverse()
+    .find((round) => rounds[round]?.completed_domains === ECCD_DOMAINS.length) ?? null;
+
+  return {
+    shown: finished ?? latest,
+    isFinished: finished !== null,
+    nextInProgress: finished !== null && latest !== null && latest > finished ? latest : null,
+  };
+}
 
 export default function DashboardScreen({
   navigation,
   route,
 }: any) {
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const { isDark } = useAppTheme();
+  const { askToLogOut, logoutDialog } = useLogout();
 
   const compact = height < Layout.compactHeight;
   const small = width < Layout.smallWidth;
+  // On a phone the sections spread out to fill the screen. Taller screens keep them together at the top,
+  // or a tablet held upright shows big empty gaps between them.
+  const tall = height >= Layout.tallHeight;
+  // The score column grows with the phone's text size, so a large text setting never splits "Standard" in two.
+  const scoreColumnWidth = 62 * Math.max(1, fontScale);
 
   const student = route?.params?.student;
-  const studentId = student?.id;
-  const [dashboard, setDashboard] = useState<GuardianDashboard | null>(null);
-  const [photo, setPhoto] = useState<{
-    childId: number;
-    source: GuardianPhotoSource;
-  } | null>(null);
-  const [photoLoading, setPhotoLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const loadedChildIdRef = useRef<number | null>(null);
-  const photoSource = photo && photo.childId === studentId ? photo.source : null;
+  const studentId: unknown = student?.id;
 
-  useFocusEffect(
-    useCallback(() => {
-      if (typeof studentId !== "number") {
-        return undefined;
-      }
-
-      let isActive = true;
-      getGuardianDashboard(studentId)
-        .then((data) => {
-          if (isActive) {
-            loadedChildIdRef.current = data.child.id;
-            setDashboard(data);
-          }
-        })
-        .catch((error: unknown) => {
-          if (isActive && loadedChildIdRef.current !== studentId) {
-            Alert.alert("Unable to load dashboard", getGuardianApiErrorMessage(error));
-          }
-        });
-
-      return () => {
-        isActive = false;
-      };
-    }, [studentId]),
+  const loadDashboard = useCallback(
+    () => typeof studentId === "number"
+      ? getGuardianDashboard(studentId)
+      : Promise.reject(new GuardianApiError("No child was selected.")),
+    [studentId],
   );
+  const dashboard = useApiResource(loadDashboard);
+  const child = dashboard.data?.child;
+  const studentName = child ? fullName(child) : student?.name ?? "";
 
-  const handleRefresh = async () => {
-    if (typeof studentId !== "number") {
-      return;
-    }
-
-    setRefreshing(true);
-    try {
-      const data = await getGuardianDashboard(studentId);
-      loadedChildIdRef.current = data.child.id;
-      setDashboard(data);
-    } catch (error) {
-      Alert.alert("Unable to refresh dashboard", getGuardianApiErrorMessage(error));
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const currentDashboard = dashboard?.child.id === studentId ? dashboard : null;
-  const photoUrl = currentDashboard?.child.photo_url ?? null;
-
-  useEffect(() => {
-    if (!photoUrl || typeof studentId !== "number") {
-      return undefined;
-    }
-
-    let isMounted = true;
-    const requestedStudentId = studentId;
-
-    setPhotoLoading(true);
-    getGuardianChildPhotoSource(photoUrl)
-      .then((source) => {
-        if (isMounted && source) {
-          setPhoto({ childId: requestedStudentId, source });
-        }
-      })
-      .catch(() => {
-      })
-      .finally(() => {
-        if (isMounted) {
-          setPhotoLoading(false);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [photoUrl, studentId]);
-  const studentName = currentDashboard?.child
-    ? [
-        currentDashboard.child.first_name,
-        currentDashboard.child.middle_name,
-        currentDashboard.child.last_name,
-      ].filter(Boolean).join(" ")
-    : student?.name
-      ?? [student?.firstName, student?.lastName].filter(Boolean).join(" ")
-      ?? "";
-
-  const latestRoundData = currentDashboard?.progress.latest_round
-    ? currentDashboard.progress.rounds[currentDashboard.progress.latest_round]
-    : null;
-  const latestStandardScore = latestRoundData ? standardScoreText(latestRoundData) : null;
-
-  const handleLogout = async () => {
-    try {
-      await logoutGuardian();
-    } catch {
-      Alert.alert(
-        "Signed out on this device",
-        "The app cleared its saved sign-in, but could not confirm that the server revoked the token. It will expire automatically.",
-      );
-    } finally {
-      navigation.reset({
-        index: 0,
-        routes: [{ name: "Start" }],
-      });
-    }
-  };
-
-  const recentDomains = (currentDashboard?.progress.recent_activity ?? [])
-    .map((entry) => getEccdDomain(entry.domain))
-    .filter((domain): domain is EccdDomain => domain !== undefined);
-
-  const activities = [
-    ...(recentDomains.length > 0 ? recentDomains : ECCD_DOMAINS)
-      .slice(0, RECENT_ACTIVITY_COUNT)
-      .map((domain) => ({
-        title: domain.title,
-        subtitle: domain.label,
-        domainKey: domain.key as string | null,
-        icon: domain.icon,
-        color: domain.color,
-      })),
-    {
-      title: "View Full",
-      subtitle: "ECCD Checklist",
-      domainKey: null,
-      icon: "clipboard-outline" as const,
-      color: "#CDEBE4",
-    },
-  ];
+  const iconColor = isDark ? DarkColors.icon : "#365C55";
 
   const quickActions = [
     {
       title: "Display",
-      icon: "desktop-outline",
+      icon: "desktop-outline" as const,
       color: "#DCEBFF",
       onPress: () =>
         navigation.navigate("Display", { student }),
     },
     {
       title: "Switch Student",
-      icon: "people-outline",
+      icon: "people-outline" as const,
       color: "#E5DDFB",
-      onPress: () => navigation.navigate("SelectStudent"),
+      onPress: () => navigation.navigate("SelectStudent", { choose: true }),
     },
     {
       title: "Logout",
-      icon: "log-out-outline",
+      icon: "log-out-outline" as const,
       color: "#FFE5D2",
-      onPress: () => void handleLogout(),
+      onPress: askToLogOut,
     },
   ];
 
-  const openActivity = (domainKey: string | null) => {
-    if (domainKey) {
-      navigation.navigate("Domain", { student, domainKey });
-    } else {
-      navigation.navigate("ECCDChecklist", { student });
+  const renderSectionTitle = (title: string) => (
+    <View style={styles.sectionHeading}>
+      <Text
+        style={[
+          styles.sectionTitle,
+          compact && styles.compactSectionTitle,
+          isDark && darkStyles.text,
+        ]}
+      >
+        {title}
+      </Text>
+    </View>
+  );
+
+  const renderResult = (progress: GuardianDashboard["progress"]) => {
+    const { shown, isFinished, nextInProgress } = resultRounds(progress);
+    const cardStyle = [styles.resultCard, compact && styles.compactResultCard, isDark && darkStyles.surface];
+    const icon = (
+      <View style={[styles.resultIcon, isDark && darkStyles.surfaceMuted]}>
+        <Ionicons name="analytics-outline" size={22} color={iconColor} />
+      </View>
+    );
+
+    if (shown === null) {
+      return (
+        <View style={cardStyle}>
+          {icon}
+          <View style={styles.resultText}>
+            <Text style={[styles.resultValue, isDark && darkStyles.text]}>No results yet</Text>
+            <Text style={[styles.resultNote, isDark && darkStyles.mutedText]}>
+              Results appear here once the teacher records the first evaluation.
+            </Text>
+          </View>
+        </View>
+      );
     }
+
+    const result = progress.rounds[shown];
+    const standardScore = standardScoreText(result);
+    const scoredSoFar = `${result.completed_domains} of ${ECCD_DOMAINS.length} areas scored so far`;
+    const date = formatDate(result.date);
+
+    return (
+      <TouchableOpacity
+        style={cardStyle}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        onPress={() => navigation.navigate("Insights", { student, round: shown })}
+      >
+        {icon}
+        <View style={styles.resultText}>
+          <Text style={[styles.resultLabel, isDark && darkStyles.mutedText]}>
+            {evaluationName(shown).toUpperCase()}{isFinished ? " RESULT" : " IN PROGRESS"}
+          </Text>
+          <Text style={[styles.resultValue, isDark && darkStyles.text]}>
+            {isFinished ? result.interpretation ?? "All areas scored" : scoredSoFar}
+          </Text>
+          {date ? <Text style={[styles.resultNote, isDark && darkStyles.mutedText]}>{date}</Text> : null}
+          {nextInProgress !== null && (
+            <Text style={[styles.resultNote, isDark && darkStyles.mutedText]}>
+              {evaluationName(nextInProgress)} in progress: {progress.rounds[nextInProgress].completed_domains} of{" "}
+              {ECCD_DOMAINS.length} areas scored
+            </Text>
+          )}
+          <Text style={[styles.resultLink, isDark && darkStyles.accentText]}>
+            {isFinished ? "Why this result? ›" : "See the details ›"}
+          </Text>
+        </View>
+        {isFinished && standardScore !== null && (
+          <View style={[styles.resultScore, { width: scoreColumnWidth }]}>
+            <Text
+              style={[
+                styles.resultScoreValue,
+                result.standard_score === null && styles.resultScoreWords,
+                isDark && darkStyles.text,
+              ]}
+            >
+              {standardScore}
+            </Text>
+            <Text style={[styles.resultScoreCaption, isDark && darkStyles.mutedText]}>Standard score</Text>
+          </View>
+        )}
+      </TouchableOpacity>
+    );
+  };
+
+  const renderRecentActivities = (progress: GuardianDashboard["progress"]) => {
+    const recent = (progress.recent_activity ?? []).flatMap((entry) => {
+      const domain = getEccdDomain(entry.domain);
+      const updated = formatDate(entry.last_updated_at);
+
+      return domain && updated ? [{ domain, updated }] : [];
+    }).slice(0, RECENT_ACTIVITY_COUNT);
+
+    const cards = [
+      ...recent.map(({ domain, updated }) => ({
+        key: domain.key as string,
+        title: domain.title,
+        subtitle: domain.label,
+        detail: `Updated ${updated}`,
+        icon: domain.icon,
+        color: domain.color,
+        onPress: () => navigation.navigate("Domain", { student, domainKey: domain.key }),
+      })),
+      {
+        key: "checklist",
+        title: "View Full",
+        subtitle: "ECCD Checklist",
+        detail: null,
+        icon: "clipboard-outline" as const,
+        color: "#CDEBE4",
+        onPress: () => navigation.navigate("ECCDChecklist", { student }),
+      },
+    ];
+
+    return (
+      <View style={styles.section}>
+        {renderSectionTitle("Recent Activities")}
+
+        {recent.length === 0 && (
+          <Text style={[styles.emptyText, isDark && darkStyles.text]}>
+            Nothing recorded yet. New results from the teacher appear here.
+          </Text>
+        )}
+
+        <View style={styles.activityGrid}>
+          {cards.map((card) => (
+            <TouchableOpacity
+              key={card.key}
+              style={[
+                styles.activityCard,
+                {
+                  backgroundColor: card.color,
+                },
+                compact && styles.compactActivityCard,
+                cards.length === 1 && styles.onlyActivityCard,
+              ]}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              onPress={card.onPress}
+            >
+              <View style={styles.activityCardTop}>
+                <View style={styles.activityIcon}>
+                  <Ionicons
+                    name={card.icon}
+                    size={compact ? 21 : 24}
+                    color="#365C55"
+                  />
+                </View>
+                <Ionicons
+                  name="arrow-forward-circle-outline"
+                  size={20}
+                  color="#496E65"
+                />
+              </View>
+
+              <View style={styles.activityTextContainer}>
+                <Text
+                  style={[
+                    styles.activityTitle,
+                    compact && styles.compactActivityTitle,
+                  ]}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
+                >
+                  {card.title}
+                </Text>
+                <Text style={styles.activitySubtitle}>{card.subtitle}</Text>
+                {card.detail ? <Text style={styles.activitySubtitle}>{card.detail}</Text> : null}
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+    );
   };
 
   return (
@@ -241,12 +302,14 @@ export default function DashboardScreen({
         style={styles.background}
         imageStyle={[styles.backgroundImage, isDark && darkStyles.backgroundImage]}
         resizeMode="cover"
+        resizeMethod="resize"
       >
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={[
             styles.content,
             {
+              justifyContent: dashboard.data && !tall ? "space-evenly" : "flex-start",
               paddingHorizontal: small ? 12 : 18,
               paddingTop: compact ? 6 : 10,
               paddingBottom: 6,
@@ -255,8 +318,8 @@ export default function DashboardScreen({
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => void handleRefresh()}
+              refreshing={dashboard.refreshing}
+              onRefresh={dashboard.refresh}
               tintColor="#0BA8BD"
               colors={["#0BA8BD"]}
             />
@@ -269,33 +332,12 @@ export default function DashboardScreen({
               isDark && darkStyles.surface,
             ]}
           >
-            {photoSource ? (
-              <Image
-                source={photoSource}
-                style={[
-                  styles.studentImage,
-                  compact && styles.compactStudentImage,
-                ]}
-                resizeMode="cover"
-                accessibilityLabel={`Photo of ${studentName}`}
-                onError={() => setPhoto(null)}
-              />
-            ) : (
-              <View
-                style={[
-                  styles.studentImage,
-                  compact && styles.compactStudentImage,
-                  styles.studentPhotoPlaceholder,
-                  isDark && darkStyles.surfaceMuted,
-                ]}
-              >
-                {photoLoading ? (
-                  <ActivityIndicator size="small" color={isDark ? DarkColors.icon : "#6F9A8F"} />
-                ) : (
-                  <Ionicons name="person" size={compact ? 23 : 28} color={isDark ? DarkColors.icon : "#6F9A8F"} />
-                )}
-              </View>
-            )}
+            <ChildPhoto
+              photoUrl={child ? child.photo_url : student?.photo_url ?? null}
+              name={studentName}
+              size={compact ? 52 : 64}
+              borderRadius={compact ? 12 : 14}
+            />
 
             <View style={styles.studentInfo}>
               <Text style={[styles.studentLabel, isDark && darkStyles.mutedText]}>CURRENT STUDENT</Text>
@@ -305,8 +347,7 @@ export default function DashboardScreen({
                   compact && styles.compactStudentName,
                   isDark && darkStyles.text,
                 ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
+                numberOfLines={2}
               >
                 {studentName}
               </Text>
@@ -314,121 +355,27 @@ export default function DashboardScreen({
 
           </View>
 
-          {latestRoundData && (
-            <TouchableOpacity
-              style={[styles.resultCard, compact && styles.compactResultCard, isDark && darkStyles.surface]}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel="Why this result? See how the result was computed"
-              onPress={() => navigation.navigate("Insights", { student })}
-            >
-              <View style={[styles.resultIcon, isDark && darkStyles.surfaceMuted]}>
-                <Ionicons name="analytics-outline" size={22} color={isDark ? DarkColors.icon : "#365C55"} />
-              </View>
-              <View style={styles.resultText}>
-                <Text style={[styles.resultLabel, isDark && darkStyles.mutedText]}>LATEST RESULT</Text>
-                <Text style={[styles.resultValue, isDark && darkStyles.text]} numberOfLines={2}>
-                  {latestStandardScore !== null && latestRoundData.interpretation
-                    ? latestRoundData.interpretation
-                    : `${latestRoundData.completed_domains} of 7 areas scored so far`}
-                </Text>
-                <Text style={[styles.resultLink, isDark && darkStyles.accentText]}>Why this result? ›</Text>
-              </View>
-              {latestStandardScore !== null && (
-                <View style={styles.resultScore}>
-                  <Text
-                    style={[
-                      styles.resultScoreValue,
-                      latestRoundData.standard_score === null && styles.resultScoreWords,
-                      isDark && darkStyles.text,
-                    ]}
-                  >
-                    {latestStandardScore}
-                  </Text>
-                  <Text style={[styles.resultScoreCaption, isDark && darkStyles.mutedText]}>Standard</Text>
-                </View>
+          {dashboard.data ? (
+            <>
+              <RefreshNotice message={dashboard.error} onRetry={dashboard.retry} />
+              {renderResult(dashboard.data.progress)}
+              {renderRecentActivities(dashboard.data.progress)}
+            </>
+          ) : (
+            <View style={[styles.stateCard, isDark && darkStyles.surface]}>
+              {dashboard.loading ? (
+                <LoadingState message="Loading the latest results..." />
+              ) : (
+                <ErrorState
+                  message={dashboard.error ?? "The results could not be loaded."}
+                  onRetry={dashboard.retry}
+                />
               )}
-            </TouchableOpacity>
+            </View>
           )}
 
           <View style={styles.section}>
-            <View style={styles.sectionHeading}>
-              <Text
-                style={[
-                  styles.sectionTitle,
-                  compact && styles.compactSectionTitle,
-                  isDark && darkStyles.text,
-                ]}
-              >
-                Recent Activities
-              </Text>
-            </View>
-
-            <View style={styles.activityGrid}>
-              {activities.map((activity) => (
-                <TouchableOpacity
-                  key={activity.title}
-                  style={[
-                    styles.activityCard,
-                    {
-                      backgroundColor: activity.color,
-                    },
-                    compact && styles.compactActivityCard,
-                  ]}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                  onPress={() => openActivity(activity.domainKey)}
-                >
-                  <View style={styles.activityCardTop}>
-                    <View style={styles.activityIcon}>
-                      <Ionicons
-                        name={activity.icon}
-                        size={compact ? 21 : 24}
-                        color="#365C55"
-                      />
-                    </View>
-                    <Ionicons
-                      name="arrow-forward-circle-outline"
-                      size={20}
-                      color="#496E65"
-                    />
-                  </View>
-
-                  <View style={styles.activityTextContainer}>
-                    <Text
-                      style={[
-                        styles.activityTitle,
-                        compact && styles.compactActivityTitle,
-                      ]}
-                      numberOfLines={2}
-                      adjustsFontSizeToFit
-                    >
-                      {activity.title}
-                    </Text>
-                    <Text style={styles.activitySubtitle}>
-                      {activity.domainKey && latestRoundData?.domains[activity.domainKey]?.raw_score !== null
-                        && latestRoundData?.domains[activity.domainKey]?.raw_score !== undefined
-                        ? `${activity.subtitle} · ${latestRoundData.domains[activity.domainKey].raw_score}`
-                        : activity.subtitle}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-
-          <View style={styles.section}>
-            <View style={styles.sectionHeading}>
-              <Text
-                style={[
-                  styles.sectionTitle,
-                  compact && styles.compactSectionTitle,
-                  isDark && darkStyles.text,
-                ]}
-              >
-                Quick Actions
-              </Text>
-            </View>
+            {renderSectionTitle("Quick Actions")}
 
             <View style={styles.quickActionsRow}>
               {quickActions.map((action) => (
@@ -443,9 +390,10 @@ export default function DashboardScreen({
                   ]}
                   onPress={action.onPress}
                   activeOpacity={0.8}
+                  accessibilityRole="button"
                 >
                   <Ionicons
-                    name={action.icon as any}
+                    name={action.icon}
                     size={compact ? 22 : 25}
                     color="#365C55"
                   />
@@ -454,7 +402,7 @@ export default function DashboardScreen({
                       styles.quickActionText,
                       compact && styles.compactQuickActionText,
                     ]}
-                    numberOfLines={1}
+                    numberOfLines={2}
                     adjustsFontSizeToFit
                   >
                     {action.title}
@@ -466,54 +414,9 @@ export default function DashboardScreen({
         </ScrollView>
       </ImageBackground>
 
-      <View
-        style={[
-          styles.bottomNav,
-          isDark && darkStyles.bottomNav,
-          {
-            paddingBottom: Math.max(insets.bottom, 8),
-          },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => navigation.navigate("Dashboard", { student })}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="home" size={23} color={isDark ? DarkColors.accent : "#337D73"} />
-          <Text style={[styles.navText, styles.activeNavText, isDark && darkStyles.activeNavText]}>
-            Home
-          </Text>
-        </TouchableOpacity>
+      <BottomMenu active="Dashboard" student={student} />
 
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() =>
-            navigation.navigate("ECCDChecklist", { student })
-          }
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name="clipboard-outline"
-            size={23}
-            color={isDark ? DarkColors.textMuted : "#8A9692"}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>ECCD Checklist</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => navigation.navigate("Profile", { student })}
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name="person-outline"
-            size={23}
-            color={isDark ? DarkColors.textMuted : "#8A9692"}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>Profile</Text>
-        </TouchableOpacity>
-      </View>
+      {logoutDialog}
     </View>
   );
 }
@@ -549,17 +452,14 @@ const styles = StyleSheet.create({
     fontSize: 21,
   },
 
-  headerSubtitle: {
-    fontSize: 12,
-    color: "#788781",
-    marginTop: 3,
-  },
-
   background: {
     flex: 1,
   },
 
+  // The size is for the web, where the picture is otherwise wider than the screen.
   backgroundImage: {
+    width: "100%",
+    height: "100%",
     opacity: 0.35,
   },
 
@@ -569,7 +469,6 @@ const styles = StyleSheet.create({
 
   content: {
     flexGrow: 1,
-    justifyContent: "space-evenly",
     width: "100%",
     maxWidth: Layout.maxContentWidth,
     alignSelf: "center",
@@ -600,24 +499,6 @@ const styles = StyleSheet.create({
     padding: 10,
   },
 
-  studentImage: {
-    width: 64,
-    height: 64,
-    borderRadius: 14,
-    backgroundColor: "#E7EFEB",
-  },
-
-  studentPhotoPlaceholder: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  compactStudentImage: {
-    width: 52,
-    height: 52,
-    borderRadius: 12,
-  },
-
   studentInfo: {
     flex: 1,
     marginLeft: 13,
@@ -625,10 +506,10 @@ const styles = StyleSheet.create({
   },
 
   studentLabel: {
-    fontSize: 9,
+    fontSize: 12,
     fontWeight: "800",
     letterSpacing: 1,
-    color: "#6F9A8F",
+    color: "#5B7F75",
     marginBottom: 4,
   },
 
@@ -668,6 +549,12 @@ const styles = StyleSheet.create({
   compactResultCard: {
     padding: 10,
   },
+  stateCard: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    marginTop: 6,
+    marginBottom: 6,
+  },
   resultIcon: {
     width: 44,
     height: 44,
@@ -680,10 +567,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   resultLabel: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "700",
-    letterSpacing: 0.6,
-    color: "#8A9692",
+    letterSpacing: 0.4,
+    color: "#66756F",
   },
   resultValue: {
     fontSize: 15,
@@ -691,15 +578,20 @@ const styles = StyleSheet.create({
     color: "#263447",
     marginTop: 2,
   },
-  resultLink: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: "#0B8C9E",
+  resultNote: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: "#66756F",
     marginTop: 3,
+  },
+  resultLink: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#0B7F8F",
+    marginTop: 5,
   },
   resultScore: {
     alignItems: "center",
-    minWidth: 54,
   },
   resultScoreValue: {
     fontSize: 24,
@@ -711,8 +603,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   resultScoreCaption: {
-    fontSize: 10,
-    color: "#8A9692",
+    fontSize: 12,
+    color: "#66756F",
+    textAlign: "center",
   },
 
   sectionHeading: {
@@ -732,9 +625,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
 
-  sectionCaption: {
-    fontSize: 11,
-    color: "#7C9189",
+  emptyText: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: "#3F5750",
+    marginBottom: 10,
   },
 
   activityGrid: {
@@ -756,6 +651,10 @@ const styles = StyleSheet.create({
     minHeight: 88,
     padding: 9,
     marginBottom: 7,
+  },
+
+  onlyActivityCard: {
+    width: "100%",
   },
 
   activityCardTop: {
@@ -788,8 +687,8 @@ const styles = StyleSheet.create({
   },
 
   activitySubtitle: {
-    fontSize: 10,
-    color: "#58736B",
+    fontSize: 12,
+    color: "#4E6860",
     marginTop: 3,
   },
 
@@ -814,7 +713,7 @@ const styles = StyleSheet.create({
   },
 
   quickActionText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: "700",
     color: "#365C55",
     marginTop: 7,
@@ -822,39 +721,7 @@ const styles = StyleSheet.create({
   },
 
   compactQuickActionText: {
-    fontSize: 10,
     marginTop: 4,
-  },
-
-  bottomNav: {
-    minHeight: 72,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E9EEEB",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingTop: 9,
-  },
-
-  navItem: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 3,
-  },
-
-  navText: {
-    fontSize: 10,
-    color: "#8A9692",
-    marginTop: 4,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-
-  activeNavText: {
-    color: "#337D73",
-    fontWeight: "800",
   },
 });
 
@@ -889,15 +756,6 @@ const darkStyles = StyleSheet.create({
   },
 
   accentText: {
-    color: DarkColors.accent,
-  },
-
-  bottomNav: {
-    backgroundColor: DarkColors.surface,
-    borderTopColor: DarkColors.border,
-  },
-
-  activeNavText: {
     color: DarkColors.accent,
   },
 });

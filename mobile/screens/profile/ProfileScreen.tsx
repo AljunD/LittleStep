@@ -7,32 +7,27 @@ import {
   ScrollView,
   StatusBar,
   RefreshControl,
-  Alert,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
+import { BottomMenu } from "../../components/bottom-menu";
 import { DarkColors, Layout } from "../../constants/theme";
 import { useAppTheme } from "../../hooks/use-app-theme";
 import { useApiResource } from "../../hooks/use-api-resource";
-import {
-  getGuardianAccount,
-  isUsingDefaultPassword,
-  logoutGuardian,
-} from "../../services/guardianApi";
+import { useLogout } from "../../hooks/use-logout";
+import { getGuardianAccount, isUsingDefaultPassword } from "../../services/guardianApi";
 import { fullName } from "../../services/format";
-import { openPrivacyPolicy } from "../../services/privacy-policy";
+import { openPrivacyPolicy } from "../../services/web-pages";
 
 const COLORS = {
   background: "#FFFFFF",
   navy: "#263447",
   green: "#365C55",
   paleGreen: "#EEF5F1",
-  gray: "#858D91",
+  gray: "#66756F",
   border: "#EDF0EF",
   infoBackground: "#F4F8F6",
-  teal: "#00A9C7",
-  inactive: "#C5CBCD",
   danger: "#B42318",
   dangerBackground: "#FEF3F2",
 };
@@ -43,6 +38,7 @@ export default function ProfileScreen({
 }: any) {
   const insets = useSafeAreaInsets();
   const { isDark } = useAppTheme();
+  const { askToLogOut, logoutDialog } = useLogout();
 
   const student = route?.params?.student;
   const account = useApiResource(getGuardianAccount);
@@ -83,11 +79,6 @@ export default function ProfileScreen({
       icon: "moon-outline",
     },
     {
-      title: "Language",
-      subtitle: "Choose your preferred language",
-      icon: "globe-outline",
-    },
-    {
       title: "Contact Us",
       subtitle: "Get help and support",
       icon: "call-outline",
@@ -113,8 +104,6 @@ export default function ProfileScreen({
       openScreen("ChangePassword");
     } else if (title === "Display") {
       openScreen("Display");
-    } else if (title === "Language") {
-      openScreen("Language");
     } else if (title === "Contact Us") {
       openScreen("ContactUs");
     } else if (title === "Notification") {
@@ -124,36 +113,20 @@ export default function ProfileScreen({
     }
   };
 
-  const handleLogout = async () => {
-    try {
-      await logoutGuardian();
-    } catch {
-      Alert.alert(
-        "Signed out on this device",
-        "The app cleared its saved sign-in, but could not confirm that the server revoked the token. It will expire automatically.",
-      );
-    } finally {
-      navigation.reset({
-        index: 0,
-        routes: [{ name: "Start" }],
-      });
-    }
-  };
-
   const sessionItems = [
     {
       title: "Switch Student",
       subtitle: "View another child's progress",
       icon: "people-outline",
       danger: false,
-      onPress: () => navigation.navigate("SelectStudent"),
+      onPress: () => navigation.navigate("SelectStudent", { choose: true }),
     },
     {
       title: "Log Out",
       subtitle: "Sign out of LittleStep on this device",
       icon: "log-out-outline",
       danger: true,
-      onPress: () => void handleLogout(),
+      onPress: askToLogOut,
     },
   ];
 
@@ -357,54 +330,9 @@ export default function ProfileScreen({
         </View>
       </ScrollView>
 
-      <View
-        style={[
-          styles.bottomNav,
-          isDark && darkStyles.bottomNav,
-          { paddingBottom: Math.max(insets.bottom, 8) },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => openScreen("Dashboard")}
-        >
-          <Ionicons
-            name="home-outline"
-            size={23}
-            color={isDark ? DarkColors.textMuted : COLORS.inactive}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>Home</Text>
-        </TouchableOpacity>
+      <BottomMenu active="Profile" student={student} />
 
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => openScreen("ECCDChecklist")}
-        >
-          <Ionicons
-            name="clipboard-outline"
-            size={23}
-            color={isDark ? DarkColors.textMuted : COLORS.inactive}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>ECCD Checklist</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() => openScreen("Profile")}
-        >
-          <Ionicons
-            name="person"
-            size={23}
-            color={isDark ? DarkColors.accent : "#337D73"}
-          />
-          <Text style={[styles.navText, styles.activeNavText, isDark && darkStyles.activeNavText]}>
-            Profile
-          </Text>
-        </TouchableOpacity>
-      </View>
+      {logoutDialog}
     </View>
   );
 }
@@ -475,16 +403,16 @@ const styles = StyleSheet.create({
   },
 
   errorText: {
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 18,
     color: "#B42318",
   },
 
   retryLink: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "700",
-    color: "#0BA8BD",
-    marginTop: 4,
+    color: "#0B7F8F",
+    paddingVertical: 8,
   },
 
   profileDetails: {
@@ -498,13 +426,13 @@ const styles = StyleSheet.create({
   },
 
   studentEmail: {
-    fontSize: 12,
+    fontSize: 13,
     color: COLORS.gray,
     marginTop: 4,
   },
 
   accountBadgeText: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: "600",
     color: COLORS.green,
     marginTop: 4,
@@ -556,13 +484,13 @@ const styles = StyleSheet.create({
   },
 
   menuTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
     color: COLORS.navy,
   },
 
   menuSubtitle: {
-    fontSize: 11,
+    fontSize: 12,
     color: COLORS.gray,
     marginTop: 4,
   },
@@ -586,56 +514,6 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: COLORS.border,
-  },
-
-  infoCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: COLORS.infoBackground,
-    borderRadius: 14,
-    padding: 15,
-    marginTop: 20,
-  },
-
-  infoTextContainer: {
-    flex: 1,
-  },
-
-  infoTitle: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: COLORS.green,
-  },
-
-  bottomNav: {
-    minHeight: 72,
-    backgroundColor: COLORS.background,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingTop: 9,
-  },
-
-  navItem: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 3,
-  },
-
-  navText: {
-    fontSize: 10,
-    color: "#B9BEC0",
-    marginTop: 4,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-
-  activeNavText: {
-    color: "#337D73",
-    fontWeight: "800",
   },
 });
 
@@ -683,14 +561,5 @@ const darkStyles = StyleSheet.create({
 
   divider: {
     backgroundColor: DarkColors.border,
-  },
-
-  bottomNav: {
-    backgroundColor: DarkColors.surface,
-    borderTopColor: DarkColors.border,
-  },
-
-  activeNavText: {
-    color: DarkColors.accent,
   },
 });

@@ -11,7 +11,7 @@ const apiUrl = (
 ).replace(/\/+$/, "");
 
 config.server.enhanceMiddleware = (middleware) => (req, res, next) => {
-  if (!/^\/(api\/|privacy(?:[/?]|$))/.test(req.url)) {
+  if (!/^\/(api\/|(privacy|auth\/forgot-password)(?:[/?]|$))/.test(req.url)) {
     return middleware(req, res, next);
   }
 

@@ -8,8 +8,9 @@ import {
   StatusBar,
   ScrollView,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BottomMenu } from "../../components/bottom-menu";
 import { DarkColors, Layout } from "../../constants/theme";
 import { useAppTheme } from "../../hooks/use-app-theme";
 import { useApiResource } from "../../hooks/use-api-resource";
@@ -48,6 +49,8 @@ export default function PersonalInformationScreen({
           style={styles.backButton}
           onPress={() => navigation.goBack()}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
         >
           <Ionicons
             name="chevron-back"
@@ -141,62 +144,7 @@ export default function PersonalInformationScreen({
         </View>
       </ScrollView>
 
-      <View
-        style={[
-          styles.bottomNav,
-          isDark && darkStyles.bottomNav,
-          { paddingBottom: Math.max(insets.bottom, 10) },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() =>
-            navigation.navigate("Dashboard", { student })
-          }
-        >
-          <Ionicons
-            name="home-outline"
-            size={23}
-            color={isDark ? DarkColors.textMuted : "#89918F"}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>Home</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() =>
-            navigation.navigate("ECCDChecklist", { student })
-          }
-        >
-          <Ionicons
-            name="clipboard-outline"
-            size={23}
-            color={isDark ? DarkColors.textMuted : "#89918F"}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>
-            ECCD Checklist
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() =>
-            navigation.navigate("Profile", { student })
-          }
-        >
-          <Ionicons
-            name="person"
-            size={23}
-            color={isDark ? DarkColors.accent : "#365C55"}
-          />
-          <Text style={[styles.navText, styles.activeNavText, isDark && darkStyles.activeNavText]}>
-            Profile
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <BottomMenu active="Profile" student={student} />
     </View>
   );
 }
@@ -260,7 +208,7 @@ const styles = StyleSheet.create({
   pageDescription: {
     fontSize: 14,
     lineHeight: 21,
-    color: "#858D91",
+    color: "#66756F",
     marginBottom: 25,
   },
 
@@ -305,42 +253,12 @@ const styles = StyleSheet.create({
   optionDescription: {
     fontSize: 12,
     lineHeight: 18,
-    color: "#858D91",
+    color: "#66756F",
   },
 
   divider: {
     height: 1,
     backgroundColor: "#EDF0EF",
-  },
-
-  bottomNav: {
-    minHeight: 68,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#EDF0EF",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingTop: 10,
-    paddingHorizontal: 8,
-  },
-
-  navItem: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-  },
-
-  navText: {
-    fontSize: 11,
-    color: "#89918F",
-    fontWeight: "500",
-  },
-
-  activeNavText: {
-    color: "#365C55",
-    fontWeight: "600",
   },
 });
 
@@ -368,14 +286,5 @@ const darkStyles = StyleSheet.create({
 
   divider: {
     backgroundColor: DarkColors.border,
-  },
-
-  bottomNav: {
-    backgroundColor: DarkColors.surface,
-    borderTopColor: DarkColors.border,
-  },
-
-  activeNavText: {
-    color: DarkColors.accent,
   },
 });

@@ -33,7 +33,9 @@ eas build -p android --profile preview
 ```
 
 EAS prints a link and QR code; open it on an Android phone to install. Use this to test with real parents before
-publishing.
+publishing. The APK has ARM code only (`env` in the `preview` profile of `eas.json`), which is what every Android phone
+uses, cheap or expensive, 32-bit or 64-bit. That keeps it at about 38 MB instead of about 76 MB with the x86 code that
+only PC emulators use.
 
 ## 3. Store build (AAB for Google Play)
 
@@ -43,6 +45,27 @@ eas build -p android --profile production
 
 Download the `.aab` and upload it in Play Console (or use `eas submit -p android`). EAS raises the version code
 automatically on every production build.
+
+**Google Play takes the AAB, not the APK.** There is one AAB for every phone. Play makes each phone's download from it,
+with only that phone's chip type and picture sizes, so a low-end phone downloads less. Nothing has to be built per
+phone type.
+
+**Play requirements, checked on a local release build of this project (December 12, 2026):**
+
+| Requirement | Result |
+|---|---|
+| Target the latest Android version (API 36 from August 31, 2026) | `targetSdkVersion` 36; minimum Android 7.0 (API 24) |
+| Support 16 KB memory pages (apps targeting Android 15+) | All 64-bit libraries are 16 KB-aligned; `zipalign -P 16` passes. Tested on an Android 16 emulator with 16 KB pages |
+| No debug build | Not debuggable; code shrunk with R8 |
+| Secure connections | HTTPS only; plain http is refused outside development |
+| Only the permissions it needs | Internet, and vibration (the buzz on a failed sign-in). `android.blockedPermissions` in `app.json` removes the ones Expo's template and libraries add but the app never uses: display over other apps, shared storage, fingerprint/biometrics |
+| Signing | EAS keeps the upload key; turn on Play App Signing when creating the app (the default) |
+
+Play Console may also show these **recommendations**. They don't block publishing:
+
+- *No deobfuscation file* and *native debug symbols*: only make crash reports easier to read.
+- *Large screens*: Android 16 lets tablets rotate the app even though it is set to portrait. Every screen works in
+  landscape and in portrait (tested on an Android 16 tablet emulator, December 12, 2026).
 
 ## 4. Closed testing (new personal accounts)
 
@@ -79,6 +102,7 @@ Also enter the privacy policy URL: `https://YOUR-DOMAIN/privacy`.
 
 - **Target audience:** adults (18+). The app is for parents and guardians, not for children to use.
 - **Ads:** No ads.
+- **Advertising ID:** No. The app doesn't use it, and the build has no `AD_ID` permission.
 - **Content rating:** complete the questionnaire (no violence, no user-generated public content, no purchases).
 - **Government app:** answer according to who owns the developer account (for example a barangay).
 
@@ -100,3 +124,7 @@ Also enter the privacy policy URL: `https://YOUR-DOMAIN/privacy`.
 - **Graphics** (in `mobile/store/`): `play-icon-512.png` (512×512 icon) and `play-feature-graphic-1024x500.png`.
   Add at least 2 phone screenshots taken from the test build. The icons are made from `littlestep-mark.png`
   (256×256); replace them with a higher-resolution logo if you have one.
+  - Screenshots must be JPEG or PNG without transparency, 320 to 3840 px on each side, and the long side may be at
+    most twice the short side. Screenshots from a tall phone (for example 1080 × 2400) are refused, so take them at
+    1080 × 1920. On an emulator, run `adb shell wm size 1080x1920` first and `adb shell wm size reset` afterwards.
+  - Use the demo account's data, never a real child's.

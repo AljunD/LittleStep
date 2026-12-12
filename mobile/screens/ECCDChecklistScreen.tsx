@@ -10,8 +10,9 @@ import {
   ScrollView,
   useWindowDimensions,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BottomMenu } from "../components/bottom-menu";
 import { DarkColors, Layout } from "../constants/theme";
 import { ECCD_DOMAINS } from "../constants/eccd-domains";
 import { useAppTheme } from "../hooks/use-app-theme";
@@ -48,6 +49,8 @@ export default function ECCDChecklistScreen({
           style={styles.backButton}
           onPress={() => navigation.goBack()}
           activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
         >
           <Ionicons
             name="chevron-back"
@@ -74,6 +77,7 @@ export default function ECCDChecklistScreen({
         style={styles.background}
         imageStyle={[styles.backgroundImage, isDark && darkStyles.backgroundImage]}
         resizeMode="cover"
+        resizeMethod="resize"
       >
         <ScrollView
           style={styles.scrollView}
@@ -157,59 +161,7 @@ export default function ECCDChecklistScreen({
         </ScrollView>
       </ImageBackground>
 
-      <View
-        style={[
-          styles.bottomNav,
-          isDark && darkStyles.bottomNav,
-          {
-            paddingBottom: Math.max(insets.bottom, 8),
-          },
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() =>
-            navigation.navigate("Dashboard", { student })
-          }
-        >
-          <Ionicons
-            name="home-outline"
-            size={23}
-            color={isDark ? DarkColors.textMuted : "#8A9692"}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>Home</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-        >
-          <Ionicons
-            name="clipboard"
-            size={23}
-            color={isDark ? DarkColors.accent : "#337D73"}
-          />
-          <Text style={[styles.navText, styles.activeNavText, isDark && darkStyles.activeNavText]}>
-            ECCD Checklist
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          activeOpacity={0.7}
-          onPress={() =>
-            navigation.navigate("Profile", { student })
-          }
-        >
-          <Ionicons
-            name="person-outline"
-            size={23}
-            color={isDark ? DarkColors.textMuted : "#8A9692"}
-          />
-          <Text style={[styles.navText, isDark && darkStyles.mutedText]}>Profile</Text>
-        </TouchableOpacity>
-      </View>
+      <BottomMenu active="ECCDChecklist" student={student} />
     </View>
   );
 }
@@ -258,7 +210,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
+  // The size is for the web, where the picture is otherwise wider than the screen.
   backgroundImage: {
+    width: "100%",
+    height: "100%",
     opacity: 0.35,
   },
 
@@ -285,8 +240,8 @@ const styles = StyleSheet.create({
   },
 
   sectionSubtitle: {
-    fontSize: 12,
-    color: "#788781",
+    fontSize: 13,
+    color: "#4E6860",
     marginBottom: 15,
   },
 
@@ -346,44 +301,13 @@ const styles = StyleSheet.create({
   },
 
   compactCategoryTitle: {
-    fontSize: 12,
+    fontSize: 13,
   },
 
   categorySubtitle: {
-    fontSize: 11,
-    color: "#58736B",
+    fontSize: 12,
+    color: "#3F5B53",
     marginTop: 4,
-  },
-
-  bottomNav: {
-    minHeight: 72,
-    backgroundColor: "#FFFFFF",
-    borderTopWidth: 1,
-    borderTopColor: "#E9EEEB",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingTop: 9,
-  },
-
-  navItem: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 3,
-  },
-
-  navText: {
-    fontSize: 10,
-    color: "#8A9692",
-    marginTop: 4,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-
-  activeNavText: {
-    color: "#337D73",
-    fontWeight: "800",
   },
 });
 
@@ -407,14 +331,5 @@ const darkStyles = StyleSheet.create({
 
   backgroundImage: {
     opacity: 0.08,
-  },
-
-  bottomNav: {
-    backgroundColor: DarkColors.surface,
-    borderTopColor: DarkColors.border,
-  },
-
-  activeNavText: {
-    color: DarkColors.accent,
   },
 });
