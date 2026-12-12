@@ -44,7 +44,8 @@ eas build -p android --profile production
 ```
 
 Download the `.aab` and upload it in Play Console (or use `eas submit -p android`). EAS raises the version code
-automatically on every production build. The download link on the build page expires after 14 days.
+automatically on every production build. The AAB's download link on the build page expires after 30 days (the tester
+APK's after 14).
 
 Both builds upload only the app's own files (about 1.3 MB): `.easignore` at the repository root leaves out the backend,
 the git history, generated folders and secrets (see `mobile/README.md` → *Release builds and Google Play*).
@@ -64,9 +65,18 @@ phone type.
 | Only the permissions it needs | Internet, and vibration (the buzz on a failed sign-in). `android.blockedPermissions` in `app.json` removes the ones Expo's template and libraries add but the app never uses: display over other apps, shared storage, fingerprint/biometrics |
 | Signing | EAS keeps the upload key; turn on Play App Signing when creating the app (the default) |
 
+**The first EAS-built AAB** (version 1.0.0, version code 2, December 12, 2026) was checked the same way: package
+`ph.littlestep.guardian`, `targetSdkVersion` 36, minimum API 24, internet and vibration only, not debuggable, code for
+all four chip types (every 64-bit library 16 KB-aligned), the live https server built in, and the sign-in data kept out
+of phone backups. It is signed with the EAS upload key (certificate SHA-256 `FB:B4:57:FC:…:44:27`, valid until 2054).
+Turned into an APK with `bundletool` and installed on an Android 16 emulator, it started without errors, showed the
+introduction and Login, and opened the live privacy page.
+
 Play Console may also show these **recommendations**. They don't block publishing:
 
-- *No deobfuscation file* and *native debug symbols*: only make crash reports easier to read.
+- *No deobfuscation file* and *native debug symbols*: only make crash reports easier to read. The EAS-built AAB
+  already contains both (R8's `proguard.map` and the libraries' `.sym` files in `BUNDLE-METADATA`), and Play Console
+  reads them from the bundle, so these two shouldn't appear.
 - *Large screens*: Android 16 lets tablets rotate the app even though it is set to portrait. Every screen works in
   landscape and in portrait (tested on an Android 16 tablet emulator, December 12, 2026).
 
