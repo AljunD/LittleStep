@@ -44,7 +44,10 @@ eas build -p android --profile production
 ```
 
 Download the `.aab` and upload it in Play Console (or use `eas submit -p android`). EAS raises the version code
-automatically on every production build.
+automatically on every production build. The download link on the build page expires after 14 days.
+
+Both builds upload only the app's own files (about 2 MB): `.easignore` at the repository root leaves out the backend,
+generated folders and secrets (see `mobile/README.md` → *Release builds and Google Play*).
 
 **Google Play takes the AAB, not the APK.** There is one AAB for every phone. Play makes each phone's download from it,
 with only that phone's chip type and picture sizes, so a low-end phone downloads less. Nothing has to be built per

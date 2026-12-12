@@ -1,0 +1,58 @@
+# What EAS Build leaves out when it uploads the project (npx eas-cli build, run from mobile/).
+# EAS uploads the whole repository, but only mobile/ is needed to build the guardian app.
+# While this file exists, EAS uses it instead of every .gitignore file (and on Windows, EAS CLI
+# skips the .gitignore files inside folders anyway), so it repeats the rules that keep secrets
+# out. Add any new secret file pattern here too.
+
+# Everything outside the app
+/backend
+/docs
+/.github
+/.githooks
+/.vscode
+/.claude
+/CLAUDE.md
+/CLAUDE.local.md
+/prompts.txt
+
+# Native projects and build output: EAS generates android/ and ios/ itself
+/mobile/android
+/mobile/ios
+/mobile/.expo
+/mobile/dist
+/mobile/web-build
+/mobile/expo-env.d.ts
+/mobile/app-example
+node_modules
+.kotlin
+.metro-health-check*
+*.apk
+*.aab
+*.ipa
+*.tsbuildinfo
+*.orig.*
+.eslintcache
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+
+# Logs and system files
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.DS_Store
+Thumbs.db
+desktop.ini
