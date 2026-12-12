@@ -6,7 +6,9 @@ use App\Models\User;
 use App\Notifications\CustomVerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
@@ -103,6 +105,31 @@ class GuardianAppLinkTest extends TestCase
         $this->assertStringStartsWith('http://192.168.100.19/LittleStep/backend/public/email/verify/'.$this->user->id.'/', $link);
         $this->assertTrue(URL::hasValidSignature(Request::create($link)));
         $this->assertStringStartsWith('http://localhost/', route('login'));
+    }
+
+    public function test_resetting_a_forgotten_password_sends_the_guardian_back_to_the_app(): void
+    {
+        config(['littlestep.guardian_app_login_url' => 'littlestep://login']);
+        $this->user->forceFill(['must_change_password' => true])->save();
+        $this->user->createToken('guardian-mobile');
+
+        $this->followingRedirects()->post(route('auth.password.update'), [
+            'token' => Password::createToken($this->user),
+            'email' => 'guardian@example.com',
+            'password' => 'A-much-better-passphrase',
+            'password_confirmation' => 'A-much-better-passphrase',
+        ])->assertOk()
+            ->assertSee('Password Changed')
+            ->assertSee('Open LittleStep App')
+            ->assertSee('href="littlestep://login"', false)
+            ->assertDontSee('guardian@example.com');
+
+        $this->assertTrue(Hash::check('A-much-better-passphrase', $this->user->fresh()->password));
+        $this->assertFalse($this->user->fresh()->must_change_password);
+        $this->assertSame(0, $this->user->tokens()->count());
+
+        config(['littlestep.guardian_app_login_url' => 'javascript:alert(1)']);
+        $this->get(route('guardian.password.changed'))->assertOk()->assertSee('Password Changed')->assertDontSee('Open LittleStep App');
     }
 
     public function test_a_tampered_verification_link_neither_verifies_nor_opens_the_app(): void

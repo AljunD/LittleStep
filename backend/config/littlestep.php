@@ -18,6 +18,6 @@ return [
         'controller' => env('PRIVACY_CONTROLLER_NAME') ?: 'the day care center that uses LittleStep',
         'contact_email' => env('PRIVACY_CONTACT_EMAIL') ?: null,
         'contact_phone' => env('PRIVACY_CONTACT_PHONE') ?: null,
-        'updated' => env('PRIVACY_POLICY_UPDATED') ?: '2026-10-20',
+        'updated' => env('PRIVACY_POLICY_UPDATED') ?: '2026-12-11',
     ],
 ];

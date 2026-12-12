@@ -7,7 +7,7 @@ It serves two audiences:
 | Audience  | Interface                          | Auth                         | Routes            |
 |-----------|------------------------------------|------------------------------|-------------------|
 | Teachers  | Server-rendered Blade web app      | Session + verified email     | `routes/web.php`  |
-| Guardians | JSON API used by the `mobile/` app | Sanctum bearer token (12 h)  | `routes/api.php` → `/api/v1/...` |
+| Guardians | JSON API used by the `mobile/` app | Sanctum bearer token (12 h, or 30 days with Remember me) | `routes/api.php` → `/api/v1/...` |
 
 Teachers register guardians and children, record ECCD checklist assessments over up to three evaluations (1st, 2nd and 3rd), write observation notes, and download PDF progress reports. Guardians have read-only access to their own children's profiles and progress.
 
@@ -350,6 +350,7 @@ To add a tab, add its route under the `settings` prefix (same `auth`, `verified`
 - **The email link itself:** verification links are built from `APP_URL`, not from the address the teacher's browser used. Opened on the guardian's phone, a `localhost` link would point at the phone.
   - **Testing on a phone:** set `APP_URL` to the address the phone uses for the API, e.g. `http://192.168.100.19/LittleStep/backend/public`, the same host as the app's `EXPO_PUBLIC_API_URL`.
   - **The tests:** they pin `APP_URL` in `phpunit.xml`, so a local `.env` never affects them.
+- **After a password reset:** a guardian who used the forgot-password page (the app's **Forgot password?** opens it) lands on `/guardian/password/changed`, which says to log in in the app and has the same button, with the plain login link. Teachers go to the sign-in page, which would turn guardians away.
 - **Tests:** `tests/Feature/GuardianAppLinkTest.php`.
 
 **When email can't be sent.** If the mail server can't be reached (no internet, wrong SMTP settings), the action still completes and nothing is lost.
@@ -433,14 +434,14 @@ All endpoints are under `/api/v1`. Everything except login requires `Authorizati
 
 | Method | Path                                      | Description                              |
 |--------|-------------------------------------------|------------------------------------------|
-| POST   | `/guardian/login`                         | Returns `{ token, guardian, expires_at, must_change_password }`. `must_change_password` is true while the guardian still has a password their teacher set (`users.must_change_password`) |
+| POST   | `/guardian/login`                         | Body: `email`, `password` and optionally `remember`. Returns `{ token, guardian, expires_at, must_change_password }`. The token lasts 12 hours, or 30 days with `remember: true` (the app's **Remember me**). `must_change_password` is true while the guardian still has a password their teacher set (`users.must_change_password`) |
 | POST   | `/guardian/logout`                        | Revokes the current token                |
 | PUT    | `/guardian/password`                      | Change password. Body: `current_password`, `password`, `password_confirmation`. Same rules as the web forms (12–72 characters), and the new password must differ from the current one. Wrong current password → 422 on `current_password`. On success, clears `must_change_password`, signs out the guardian's other devices (this token stays valid) and logs `password_changed`. Throttled to 5 per minute |
 | GET    | `/guardian/profile`                       | Guardian's name, account email, sex, contact number, relationship to child and address (barangay/municipality/province/region are stored joined in `address`) |
 | GET    | `/guardian/contacts`                      | Each of the guardian's children with the teacher handling them (name and contact number only; `null` until a teacher starts a progress record) |
 | GET    | `/guardian/children`                      | Guardian's children                      |
 | GET    | `/guardian/children/{id}`                 | Child details: name, sex, birthday, address, handedness, schooling, parents' name/age/occupation/education, siblings and birth order, and `photo_url` (explicit fields only, no storage paths) |
-| GET    | `/guardian/children/{id}/dashboard`       | Progress summary, raw/scaled scores for all 7 domains per round, each round's `standard_score`, `standard_score_label` and overall `interpretation`, and `recent_activity` (domains ordered by when the teacher last updated them, newest first) |
+| GET    | `/guardian/children/{id}/dashboard`       | Progress summary, raw/scaled scores for all 7 domains per round, each round's `standard_score`, `standard_score_label`, overall `interpretation` and `last_updated_at` (when the teacher last marked or commented on an item in it), and `recent_activity` (domains ordered by when the teacher last updated them, newest first; `last_updated_at` is `null` for a domain with nothing recorded) |
 | GET    | `/guardian/children/{id}/domains/{domain}`| One domain's checklist: each item's ✓/— result and teacher comment per round, plus raw/scaled score, scaled-score `interpretation` and assessed-item count per round, and `skills_to_practice` (items marked — in the latest round, or `null`). `{domain}` is one of the 7 domain keys (`gross_motor`, `fine_motor`, `self_help`, `receptive_language`, `expressive_language`, `cognitive`, `social_emotional`); anything else returns 404 |
 | GET    | `/guardian/children/{id}/photo`           | Child photo (authenticated image)        |
 | GET    | `/guardian/children/{id}/insights`        | "Why this result?": for every round with something marked, the expert system's explanation (age and band, per-domain answered/raw/scaled/interpretation, sum, `standard_score` and `standard_score_label`, steps, warnings), plus `skills_to_practice` per domain. Empty `rounds` until the first evaluation has something marked |

@@ -17,6 +17,7 @@ class AuthController extends Controller
         $credentials = $request->validate([
             'email' => 'required|email|max:255',
             'password' => 'required|string|max:1024',
+            'remember' => 'sometimes|boolean',
         ]);
 
         $user = User::where('email', Str::lower(trim($credentials['email'])))->first();
@@ -34,7 +35,8 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $expiresAt = now()->addHours(12);
+        // "Remember me" in the app keeps the guardian signed in for 30 days.
+        $expiresAt = $request->boolean('remember') ? now()->addDays(30) : now()->addHours(12);
         $token = $user->createToken('guardian-mobile', ['*'], $expiresAt)->plainTextToken;
         $guardian = $user->guardian;
         recordLog('login', 'User', $user->id, 'Guardian signed in to the mobile app.', $user->id);

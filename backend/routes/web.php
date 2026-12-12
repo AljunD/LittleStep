@@ -79,6 +79,11 @@ Route::get('/guardian/email/confirmation', function () {
     ]);
 })->name('guardian.verification.confirmation');
 
+// Where a guardian who reset a forgotten password lands: they sign in in the app, not on the teachers' sign-in page.
+Route::get('/guardian/password/changed', function () {
+    return view('auth.guardian-password-changed', ['appLoginUrl' => GuardianAppLink::loginUrl()]);
+})->name('guardian.password.changed');
+
 Route::get('/dashboard', [DashboardController::class, 'index'])
     ->middleware(['auth', 'verified', 'teacher'])
     ->name('dashboard');
